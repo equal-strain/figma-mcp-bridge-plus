@@ -63,7 +63,7 @@ type PluginStatus = {
 const WS_BASE_URL = import.meta.env.VITE_FIGMA_BRIDGE_WS || "ws://localhost:1994/ws";
 
 const MAINTAINER_URL = "https://unslop.email";
-const HELP_URL = "https://github.com/equal-strain/figma-mcp-bridge-plus#troubleshooting";
+const HELP_URL = "https://unslop.email/tools/figma-mcp-bridge";
 
 // "get_screenshot" -> "Get screenshot"
 const describeRequest = (type: string): string => {
