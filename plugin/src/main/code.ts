@@ -3205,10 +3205,10 @@ const handleRequest = async (request: ServerRequest): Promise<PluginResponse> =>
   }
 };
 
-const UI_WIDTH = 320;
-const UI_EXPANDED_HEIGHT = 188;
+const UI_WIDTH = 260;
+const UI_EXPANDED_HEIGHT = 262;
 /** Just the status bar: the collapsed ("minimized") window. */
-const UI_COLLAPSED_HEIGHT = 40;
+const UI_COLLAPSED_HEIGHT = 56;
 const UI_COLLAPSED_KEY = "ui-collapsed";
 
 let uiCollapsed = false;

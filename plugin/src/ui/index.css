@@ -48,10 +48,11 @@ a:hover {
 
 .titlebar {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 40px;
-  flex-shrink: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 2px;
+  height: 100vh;
   padding: 0 40px 0 14px;
   white-space: nowrap;
   overflow: hidden;
@@ -59,7 +60,7 @@ a:hover {
 
 .collapse-toggle {
   position: absolute;
-  top: 8px;
+  top: 10px;
   right: 8px;
   z-index: 1;
   display: flex;
@@ -100,7 +101,7 @@ a:hover {
 
 .info {
   display: grid;
-  grid-template-columns: 76px minmax(0, 1fr);
+  grid-template-columns: 72px minmax(0, 1fr);
   row-gap: 8px;
   column-gap: 10px;
   /* Right padding keeps a long file name clear of the floating toggle. */
@@ -113,9 +114,7 @@ a:hover {
 }
 
 .info dd {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .info dd.failed {
@@ -131,9 +130,9 @@ a:hover {
 
 .footer {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
   padding: 10px 14px;
   border-top: 1px solid var(--line);
   white-space: nowrap;
