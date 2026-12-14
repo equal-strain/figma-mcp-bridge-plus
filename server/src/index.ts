@@ -92,7 +92,7 @@ async function main(): Promise<void> {
   });
 
   const server = new McpServer({
-    name: "figma-bridge",
+    name: "figma-mcp-bridge-plus",
     version: VERSION,
   });
 

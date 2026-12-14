@@ -1,67 +1,60 @@
-# Figma MCP Bridge
+# Figma MCP Bridge Plus
 
-[![Pairing with Hopp](https://gethopp.app/git/hopp-shield.svg?ref=hopp-repo)](https://gethopp.app)
+Let Claude, Cursor and other AI tools read and edit your Figma files through a local plugin. No Figma API key, no personal access token, and no rate limits.
 
-- [Demo](#demo)
+- [What's different in Plus](#whats-different-in-plus)
 - [Quick Start](#quick-start)
 - [Available Tools](#available-tools)
+- [Troubleshooting](#troubleshooting)
 - [Local development](#local-development)
-- [Structure](#structure)
 - [How it works](#how-it-works)
+- [Credits](#credits)
 
-<br/>
-
-<img src="https://raw.githubusercontent.com/gethopp/figma-mcp-bridge/main/logo.png" alt="Figma MCP Bridge" align="center" />
-
-<br/>
-
-> [!NOTE]  
+> [!NOTE]
 > Requires the Figma desktop app (macOS/Windows). The browser version of Figma does not support importing development plugins.
 
-While other amazing Figma MCP servers like [Figma-Context-MCP](https://github.com/GLips/Figma-Context-MCP/) exist, one issues is the [API limiting](https://github.com/GLips/Figma-Context-MCP/issues/258) for free users.
+Figma MCP Bridge Plus is a plugin and an MCP server. The plugin runs inside the Figma file you have open and streams it to your AI tool over a local connection, so nothing goes through Figma's REST API and its request limits never apply.
 
-The limit for free accounts is 6 requests per month, yes **per month**.
+You can connect several files at once: open the plugin in each one, and your AI tool can target any of them by `fileKey`. It also has write tools, so the AI can build and edit designs, not just read them (see [Editing Notes](#editing-notes)).
 
-Figma MCP Bridge is a solution to this problem. It is a plugin + MCP server that streams live Figma document data to AI tools without hitting Figma API rate limits, so its Figma MCP for the rest of us ✊
+This is a fork of [Figma MCP Bridge](https://github.com/gethopp/figma-mcp-bridge) by [Hopp](https://gethopp.app). See [Credits](#credits).
 
-It supports **multiple Figma files connected simultaneously**; open the plugin in each file and your AI agent can query any of them by `fileKey`. Single-file setups work exactly as before with no changes required.
+## What's different in Plus
 
-It also includes a small, opt-in set of **write tools** for safe agent-driven edits — see [Editing Notes](#editing-notes) below.
-
-## Demo
-
-[Watch a demo of building a UI in Cursor with Figma MCP Bridge](https://youtu.be/ouygIhFBx0g)
-
-[![Watch the video](https://img.youtube.com/vi/ouygIhFBx0g/maxresdefault.jpg)](https://youtu.be/ouygIhFBx0g)
+- **Screenshots come back as images.** `get_screenshot` returns PNG and JPG exports as real images the AI can look at, instead of base64 text. A large frame used to cost millions of characters of context; now it costs about as much as any other image. SVG exports come back as markup.
+- **Choose where files are saved.** Set `FIGMA_BRIDGE_WORKDIR` to the folder `save_screenshots` writes to and the file tools read from. Without it, desktop AI apps often start the server in a system folder (on Windows, `C:\Windows\System32`) and saving fails.
+- **A quieter plugin window.** It shows the file, the selection, the last action and the connection status, and collapses to a single line so it stays out of your way.
 
 ## Quick Start
 
-### 1. Add the MCP server to your favourite AI tool
+> [!IMPORTANT]
+> The npm package and the first plugin release aren't published yet. Until they are, follow [Local development](#local-development) to build the server and plugin from this repo.
 
-Add the following to your AI tool's MCP configuration (e.g. Cursor, Windsurf, Claude Desktop):
+### 1. Add the MCP server to your AI tool
+
+Add this to your AI tool's MCP configuration (Claude Desktop, Cursor, Windsurf and others):
 
 ```json
 {
-  "figma-bridge": {
+  "figma-mcp-bridge-plus": {
     "command": "npx",
-    "args": ["-y", "@gethopp/figma-mcp-bridge"]
+    "args": ["-y", "figma-mcp-bridge-plus"],
+    "env": {
+      "FIGMA_BRIDGE_WORKDIR": "/path/to/a/folder/for/screenshots"
+    }
   }
 }
 ```
 
-That's it — no binaries to download or install.
+`FIGMA_BRIDGE_WORKDIR` is optional, but recommended. On Windows, Claude Desktop needs `npx` wrapped as `"command": "cmd", "args": ["/c", "npx", "-y", "figma-mcp-bridge-plus"]`.
 
 ### 2. Add the Figma plugin
 
-Download the plugin from the [latest release](https://github.com/gethopp/figma-mcp-bridge/releases) page, then in Figma go to `Plugins > Development > Import plugin from manifest` and select the `manifest.json` file from the `plugin/` folder. The same plugin runs in Figma design files, Dev Mode (read-only), and FigJam boards.
+Download the plugin from the [latest release](https://github.com/equal-strain/figma-mcp-bridge-plus/releases), then in Figma go to `Plugins > Development > Import plugin from manifest` and select the `manifest.json` file from the `plugin/` folder. The same plugin runs in Figma design files, Dev Mode (read-only) and FigJam boards.
 
-### 3. Start using it 🎉
+### 3. Start using it
 
-Open a Figma file, run the plugin, and start prompting your AI tool. The MCP server will automatically connect to the plugin.
-
-To work across multiple files, just open the plugin in each Figma file. The bridge keeps all connections active and your AI agent can target any of them by `fileKey`.
-
-If you want to know more about how it works, read the [How it works](#how-it-works) section.
+Open a Figma file, run the plugin, and start prompting your AI tool. The server connects to the plugin on its own. Keep the plugin window open while the AI works; you can collapse it, but closing it disconnects.
 
 ## Available Tools
 
@@ -78,7 +71,7 @@ If you want to know more about how it works, read the [How it works](#how-it-wor
 | `get_metadata`                 | Get file name, pages, and current page info                                                              |
 | `get_design_context`           | Get a depth-limited tree optimized for understanding design context                                      |
 | `get_variable_defs`            | Get all variable collections, modes, and values (design tokens)                                          |
-| `get_screenshot`               | Export nodes as PNG/SVG/JPG/PDF (base64-encoded)                                                         |
+| `get_screenshot`               | Export nodes as PNG/JPG (returned as images), SVG (markup) or PDF (metadata)                             |
 | `save_screenshots`             | Export and save screenshots directly to the local filesystem                                             |
 | `get_motion_styles`            | List all available animation presets (beta)                                                              |
 | `get_node_motion`              | Read a node's current animation styles and properties (beta)                                             |
@@ -91,7 +84,7 @@ If you want to know more about how it works, read the [How it works](#how-it-wor
 | `set_text_content`             | Replace the contents of a text node (TEXT, FigJam sticky, or shape label)                                |
 | `set_text_properties`          | Patch font, size, alignment, auto-resize, color, and bounds on text nodes/sublayers                      |
 | `set_node_properties`          | Patch common node properties: name, position, size, visibility, opacity, corner radius (single or batch) |
-| `set_node_constraints`         | Set native Figma constraints (horizontal/vertical) for one or multiple compatible nodes                |
+| `set_node_constraints`         | Set native Figma constraints (horizontal/vertical) for one or multiple compatible nodes                  |
 | `apply_paint_style`            | Link local Figma Paint Styles to fills or strokes (single or batch), preserving the native style ID      |
 | `create_component_from_node`   | Convert a frame (or other eligible node) into a Component in place                                       |
 | `combine_as_variants`          | Combine Components into a Component Set (Variants) and lay the variants out                              |
@@ -154,7 +147,7 @@ All tools accept an optional `fileKey` parameter when multiple Figma files are c
 - `run_script` executes arbitrary JavaScript in the open file, so it is off unless the MCP server runs with `FIGMA_BRIDGE_ENABLE_RUN_SCRIPT=1` (see [Enabling `run_script`](#enabling-run_script)). The code is the body of an async function with `figma` in scope, and its `return` value must be JSON-serializable. Code that calls `.remove()` is rejected unless `allowRemove: true` is passed; this guards against accidental deletions and is not a security boundary. The server stops waiting after 3 minutes, but a script stuck in a loop keeps the plugin busy until it is closed. Works in Figma and FigJam.
 - Text edits automatically load the fonts currently used by the target text node before applying the new content.
 - New text nodes default to `Inter Regular` unless a font is provided.
-- `create_image` reads local paths relative to the MCP server working directory unless you pass an absolute path.
+- `create_image` reads local paths relative to the working folder (`FIGMA_BRIDGE_WORKDIR`, or the MCP server working directory) unless you pass an absolute path.
 - `create_svg` accepts raw `<svg>` markup or a local SVG path inside the MCP server working directory. SVG payloads are limited to 2 MiB.
 - `import_html_layers` takes a JSON file produced by [html-figma](https://github.com/sergcen/html-to-figma)'s browser `htmlToFigma()`. The path resolves relative to the MCP server working directory and must stay inside it, even when absolute. Everything lands inside one wrapper frame, and the response reports `layerCount` against `expectedLayerCount` so partial imports are visible.
 - `create_page` returns the new page's ID — pass it as `parentId` to `create_frame` / `create_text` / `create_shape` / `create_image` to author content on that page without switching the editor.
@@ -165,9 +158,9 @@ All tools accept an optional `fileKey` parameter when multiple Figma files are c
 
 ```json
 {
-  "figma-bridge": {
+  "figma-mcp-bridge-plus": {
     "command": "npx",
-    "args": ["-y", "@gethopp/figma-mcp-bridge"],
+    "args": ["-y", "figma-mcp-bridge-plus"],
     "env": {
       "FIGMA_BRIDGE_ENABLE_RUN_SCRIPT": "1"
     }
@@ -183,6 +176,16 @@ With the current write surface, an agent can build a basic slide deck in a new e
 
 The current version is intentionally limited — no components/instances, no variables/styles authoring, no per-segment text styling, and no vector boolean operations yet.
 
+## Troubleshooting
+
+**The plugin says "Not connected".** Check that the MCP server is in your AI tool's configuration and restart the AI tool. The plugin retries on its own every couple of seconds.
+
+**Don't run this and the original Figma MCP Bridge at the same time.** Both use port 1994 on your computer, so only one of them can talk to Figma. Remove the other one from your MCP configuration.
+
+**Saving screenshots fails with "outputPath must be inside …".** Set `FIGMA_BRIDGE_WORKDIR` to the folder you want files saved in, then restart your AI tool.
+
+**Your AI tool doesn't show the screenshots.** Some tools don't display images returned by MCP tools. Use `save_screenshots` to write them to files instead.
+
 ## Local development
 
 This repo uses [Bun](https://bun.sh) as its package manager and script runner throughout. Install it first if you don't have it.
@@ -190,7 +193,7 @@ This repo uses [Bun](https://bun.sh) as its package manager and script runner th
 #### 1. Clone this repository locally
 
 ```bash
-git clone git@github.com:gethopp/figma-mcp-bridge.git
+git clone https://github.com/equal-strain/figma-mcp-bridge-plus.git
 ```
 
 #### 2. Install root tooling
@@ -198,7 +201,7 @@ git clone git@github.com:gethopp/figma-mcp-bridge.git
 Install the root dependencies once. This runs Husky's `prepare` script, which installs the Git pre-commit hook that formats staged files with Prettier.
 
 ```bash
-cd figma-mcp-bridge && bun install
+cd figma-mcp-bridge-plus && bun install
 ```
 
 #### 3. Build the server
@@ -219,9 +222,12 @@ For local development, add the following to your AI tool's MCP config:
 
 ```json
 {
-  "figma-bridge": {
+  "figma-mcp-bridge-plus": {
     "command": "node",
-    "args": ["/path/to/figma-mcp-bridge/server/dist/index.js"]
+    "args": ["/path/to/figma-mcp-bridge-plus/server/dist/index.js"],
+    "env": {
+      "FIGMA_BRIDGE_WORKDIR": "/path/to/a/folder/for/screenshots"
+    }
   }
 }
 ```
@@ -238,7 +244,7 @@ bun run format:check  # verify formatting without writing (useful in CI)
 ## Structure
 
 ```
-Figma-MCP-Bridge/
+figma-mcp-bridge-plus/
 ├── plugin/   # Figma plugin (TypeScript/React)
 └── server/   # MCP server (TypeScript/Node.js)
     └── src/
@@ -254,15 +260,15 @@ Figma-MCP-Bridge/
 
 ## How it works
 
-There are two main components to the Figma MCP Bridge:
+There are two main components:
 
 ### 1. The Figma Plugin
 
-The Figma plugin is the user interface for the Figma MCP Bridge. You run this inside the Figma file you want to use the MCP server for, and its responsible for getting you all the information you need.
+The Figma plugin is the part you see. You run this inside the Figma file you want to use the MCP server for, and its responsible for getting you all the information you need.
 
 ### 2. The MCP Server
 
-The MCP server is the core of the Figma MCP Bridge. It maintains a registry of WebSocket connections keyed by `fileKey`, so multiple Figma files can be connected simultaneously. The server is responsible for:
+The MCP server is the core of the bridge. It maintains a registry of WebSocket connections keyed by `fileKey`, so multiple Figma files can be connected simultaneously. The server is responsible for:
 
 - Handling WebSocket connections from one or more Figma plugin instances
 - Routing tool calls to the correct file based on `fileKey`
@@ -316,3 +322,9 @@ The leader listens on `127.0.0.1` only. Its endpoints have no authentication, so
          │      (e.g., Cursor)         │    │      (e.g., Cursor)         │
          └─────────────────────────────┘    └─────────────────────────────┘
 ```
+
+## Credits
+
+Figma MCP Bridge Plus is a fork of [Figma MCP Bridge](https://github.com/gethopp/figma-mcp-bridge), built by the team at [Hopp](https://gethopp.app) and released under the MIT licence. Almost all of the bridge (the plugin, the server, the leader election and the tools) is their work. The original licence and copyright are kept in [LICENSE.md](LICENSE.md).
+
+Plus is maintained by [unslop.email](https://unslop.email).
