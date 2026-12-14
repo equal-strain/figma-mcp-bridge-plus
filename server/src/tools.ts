@@ -53,6 +53,11 @@ import type { BridgeResponse } from "./types.js";
 import { Follower } from "./follower.js";
 
 const MAX_IMAGE_BYTES = 32 * 1024 * 1024;
+// Claude Desktop rejects tool results over 4 MiB, and base64 adds a third,
+// so screenshots shown inline aim for under 2.8 MB of image data in total.
+const SCREENSHOT_MAX_BYTES = 2.8 * 1024 * 1024;
+// Claude's API refuses images over 8000px on a side.
+const SCREENSHOT_MAX_SIDE = 7900;
 const IMAGE_FETCH_TIMEOUT_MS = 15_000;
 const MAX_IMAGE_REDIRECTS = 5;
 
@@ -96,6 +101,10 @@ interface ScreenshotExport {
   base64: string;
   width: number;
   height: number;
+  /** Set when get_screenshot shrank the export to fit the client's size limit. */
+  scale?: number;
+  requestedScale?: number;
+  requestedFormat?: ExportFormat;
 }
 
 interface SaveScreenshotItemInput {
@@ -267,6 +276,8 @@ export function registerTools(server: McpServer, node: Node, port: number): void
       if (format) params.format = format;
       if (scale !== undefined && scale > 0) params.scale = scale;
       if (clip !== undefined) params.clip = clip;
+      params.maxBytes = SCREENSHOT_MAX_BYTES;
+      params.maxSide = SCREENSHOT_MAX_SIDE;
       return renderScreenshotResponse(() =>
         node.sendWithParams("get_screenshot", nodeIds, params, fileKey)
       );
@@ -1041,6 +1052,12 @@ async function renderScreenshotResponse(fn: () => Promise<BridgeResponse>): Prom
         format: item.format,
         width: item.width,
         height: item.height,
+        ...(item.scale !== undefined
+          ? {
+              scale: item.scale,
+              note: `Shrunk from ${item.requestedFormat} at ${item.requestedScale}x to fit. Use save_screenshots for full size.`,
+            }
+          : {}),
       };
       const mimeType = SCREENSHOT_MIME_TYPES[item.format];
       if (mimeType) {
@@ -1315,20 +1332,30 @@ async function loadImageSourceAsBase64(source: string, workspaceRoot: string): P
     return dataUrlMatch[1];
   }
 
-  const resolvedRoot = path.resolve(workspaceRoot);
-  const resolvedPath = path.resolve(resolvedRoot, source);
-  const relativePath = path.relative(resolvedRoot, resolvedPath);
-  const escapesRoot = relativePath.startsWith("..") || path.isAbsolute(relativePath);
-  if (escapesRoot) {
-    throw new Error(
-      `image source must be inside the MCP server working directory: ${resolvedRoot}`
-    );
-  }
+  // Relative paths resolve from the working folder; absolute paths can point anywhere,
+  // so product photos don't have to be copied in first. Only real image files are read.
+  const resolvedPath = path.resolve(workspaceRoot, source);
   const bytes = await readFile(resolvedPath);
   if (bytes.length > MAX_IMAGE_BYTES) {
     throw new Error(`Image exceeds ${MAX_IMAGE_BYTES} bytes`);
   }
+  if (!isImageFile(bytes)) {
+    throw new Error(`image source is not a PNG, JPG, GIF or WebP file: ${resolvedPath}`);
+  }
   return bytes.toString("base64");
+}
+
+/** Checks the file signature, so only PNG, JPG, GIF and WebP files are read. */
+function isImageFile(bytes: Buffer): boolean {
+  const png = bytes
+    .subarray(0, 8)
+    .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  const jpg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  const gif = bytes.subarray(0, 4).toString("latin1") === "GIF8";
+  const webp =
+    bytes.subarray(0, 4).toString("latin1") === "RIFF" &&
+    bytes.subarray(8, 12).toString("latin1") === "WEBP";
+  return png || jpg || gif || webp;
 }
 
 /**

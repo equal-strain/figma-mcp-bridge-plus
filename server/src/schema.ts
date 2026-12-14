@@ -845,7 +845,7 @@ export const createImageInput = z.object({
     .string()
     .min(1)
     .describe(
-      "Image source. Accepts a local file path (absolute or relative to the MCP server cwd), an http/https URL, or a data URI."
+      "Image source. Accepts a PNG, JPG, GIF or WebP file path (absolute, or relative to FIGMA_BRIDGE_WORKDIR), an http/https URL, or a data URI."
     ),
   name: z.string().optional().describe("Optional image node name"),
   parentId: createFigmaNodeIdSchema()
@@ -1425,6 +1425,12 @@ const importHtmlLayersRpcInput = importHtmlLayersInput
 
 const rpcInputSchemas = {
   ...toolInputSchemas,
+  // The get_screenshot tool adds a size budget before forwarding, so a second
+  // AI client's request reaches the plugin with it intact.
+  get_screenshot: toolInputSchemas.get_screenshot.extend({
+    maxBytes: z.number().positive().optional(),
+    maxSide: z.number().positive().optional(),
+  }),
   create_image: createImageRpcInput,
   create_svg: createSvgRpcInput,
   import_html_layers: importHtmlLayersRpcInput,

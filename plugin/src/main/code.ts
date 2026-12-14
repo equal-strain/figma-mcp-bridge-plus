@@ -905,9 +905,53 @@ const handleRequest = async (request: ServerRequest): Promise<PluginResponse> =>
           throw new Error("No nodes to export. Select nodes or provide nodeIds.");
         }
 
+        // get_screenshot results travel back through the AI client, which caps how large a
+        // tool result can be. When the server sends a budget, shrink or switch to JPG to fit.
+        const maxBytes =
+          typeof request.params?.maxBytes === "number" && request.params.maxBytes > 0
+            ? request.params.maxBytes / targetNodes.length
+            : undefined;
+        const maxSide =
+          typeof request.params?.maxSide === "number" && request.params.maxSide > 0
+            ? request.params.maxSide
+            : undefined;
+
         const exports = await Promise.all(
           targetNodes.map(async (node) => {
             const commonSettings = clip ? { contentsOnly: true, useAbsoluteBounds: true } : {};
+            if (maxBytes !== undefined && (format === "PNG" || format === "JPG")) {
+              const longest = Math.max(node.width, node.height, 1);
+              let fitScale = maxSide !== undefined ? Math.min(scale, maxSide / longest) : scale;
+              let fitFormat: "PNG" | "JPG" = format;
+              let bytes = await node.exportAsync({
+                format: fitFormat,
+                constraint: { type: "SCALE", value: fitScale },
+                ...commonSettings,
+              });
+              for (let attempt = 0; attempt < 4 && bytes.length > maxBytes; attempt++) {
+                if (fitFormat === "PNG") {
+                  fitFormat = "JPG";
+                } else {
+                  fitScale *= Math.max(0.3, Math.sqrt(maxBytes / bytes.length) * 0.9);
+                }
+                bytes = await node.exportAsync({
+                  format: fitFormat,
+                  constraint: { type: "SCALE", value: fitScale },
+                  ...commonSettings,
+                });
+              }
+              return {
+                nodeId: node.id,
+                nodeName: node.name,
+                format: fitFormat,
+                base64: figma.base64Encode(bytes),
+                width: node.width,
+                height: node.height,
+                ...(fitFormat !== format || fitScale !== scale
+                  ? { requestedFormat: format, requestedScale: scale, scale: fitScale }
+                  : {}),
+              };
+            }
             const settings: ExportSettings =
               format === "SVG"
                 ? { format: "SVG", ...commonSettings }
@@ -2006,7 +2050,18 @@ const handleRequest = async (request: ServerRequest): Promise<PluginResponse> =>
           throw new Error("imageBase64 is required for create_image");
         }
 
-        const image = figma.createImage(decodeBase64ToBytes(params.imageBase64));
+        let image: Image;
+        try {
+          image = figma.createImage(decodeBase64ToBytes(params.imageBase64));
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          // Figma rejects images over 4096px on either side with a bare "Image is too large".
+          throw new Error(
+            /too large/i.test(message)
+              ? "create_image: Figma only accepts images up to 4096 x 4096 pixels. Use a smaller or downscaled image."
+              : `create_image: ${message}`
+          );
+        }
         const imageSize = await image.getSizeAsync();
         const node = figma.createRectangle();
 
