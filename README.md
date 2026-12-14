@@ -27,18 +27,21 @@ This is a fork of [Figma MCP Bridge](https://github.com/gethopp/figma-mcp-bridge
 
 ## Quick Start
 
-> [!IMPORTANT]
-> The npm package and the first plugin release aren't published yet. Until they are, follow [Local development](#local-development) to build the server and plugin from this repo.
+The full setup guide, with screenshots of each step, is at [unslop.email/tools/figma-mcp-bridge](https://unslop.email/tools/figma-mcp-bridge).
 
-### 1. Add the MCP server to your AI tool
+### 1. Download it
 
-Add this to your AI tool's MCP configuration (Claude Desktop, Cursor, Windsurf and others):
+Download [figma-mcp-bridge-plus.zip](https://github.com/equal-strain/figma-mcp-bridge-plus/raw/main/figma-mcp-bridge-plus.zip) and unzip it somewhere you won't delete it. You need [Node.js](https://nodejs.org) 20 or newer. Nothing else to install.
+
+### 2. Add the MCP server to your AI tool
+
+Add this to your AI tool's MCP configuration (Claude Desktop, Cursor, Windsurf and others), with the paths changed to where you unzipped it:
 
 ```json
 {
   "figma-mcp-bridge-plus": {
-    "command": "npx",
-    "args": ["-y", "figma-mcp-bridge-plus"],
+    "command": "node",
+    "args": ["/path/to/figma-mcp-bridge-plus/server/figma-mcp-bridge-plus.mjs"],
     "env": {
       "FIGMA_BRIDGE_WORKDIR": "/path/to/a/folder/for/screenshots"
     }
@@ -46,13 +49,13 @@ Add this to your AI tool's MCP configuration (Claude Desktop, Cursor, Windsurf a
 }
 ```
 
-`FIGMA_BRIDGE_WORKDIR` is optional, but recommended. On Windows, Claude Desktop needs `npx` wrapped as `"command": "cmd", "args": ["/c", "npx", "-y", "figma-mcp-bridge-plus"]`.
+`FIGMA_BRIDGE_WORKDIR` is optional. It's the folder screenshots are saved to when you ask the AI to save them. On Windows, write paths with forward slashes, like `C:/Users/you/figma-mcp-bridge-plus/server/figma-mcp-bridge-plus.mjs`. Restart your AI tool afterwards.
 
-### 2. Add the Figma plugin
+### 3. Add the Figma plugin
 
-Download the plugin from the [latest release](https://github.com/equal-strain/figma-mcp-bridge-plus/releases), then in Figma go to `Plugins > Development > Import plugin from manifest` and select the `manifest.json` file from the `plugin/` folder. The same plugin runs in Figma design files, Dev Mode (read-only) and FigJam boards.
+In the Figma desktop app, go to `Plugins > Development > Import plugin from manifest` and pick `plugin/manifest.json` from the unzipped folder. The same plugin runs in Figma design files, Dev Mode (read-only) and FigJam boards.
 
-### 3. Start using it
+### 4. Start using it
 
 Open a Figma file, run the plugin, and start prompting your AI tool. The server connects to the plugin on its own. Keep the plugin window open while the AI works; you can collapse it, but closing it disconnects.
 
@@ -159,8 +162,8 @@ All tools accept an optional `fileKey` parameter when multiple Figma files are c
 ```json
 {
   "figma-mcp-bridge-plus": {
-    "command": "npx",
-    "args": ["-y", "figma-mcp-bridge-plus"],
+    "command": "node",
+    "args": ["/path/to/figma-mcp-bridge-plus/server/figma-mcp-bridge-plus.mjs"],
     "env": {
       "FIGMA_BRIDGE_ENABLE_RUN_SCRIPT": "1"
     }
@@ -215,6 +218,8 @@ cd server && bun install && bun run build
 ```bash
 cd plugin && bun install && bun run build
 ```
+
+To rebuild the download zip after that, run `node server/scripts/build-zip.mjs` from the repo root. It bundles the server into one file and packs it with the built plugin into `figma-mcp-bridge-plus.zip`.
 
 #### 5. Add the MCP server to your favourite AI tool
 
