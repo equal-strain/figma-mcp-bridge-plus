@@ -100,9 +100,11 @@ jobs:
       - name: Bundle README and licence for npm
         run: cp README.md server/README.md && cp LICENSE.md server/LICENSE.md
 
-      - name: Publish to npm (with provenance)
+      # Staged: the release waits on npmjs.com (Staged Packages) until the maintainer
+      # approves it with 2FA. New trusted-publisher setups allow staging by default.
+      - name: Stage on npm
         working-directory: server
-        run: npm publish --access public --provenance
+        run: npm stage publish --access public
         # env:
         #   NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
