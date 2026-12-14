@@ -182,6 +182,21 @@ export function registerTools(server: McpServer, node: Node, port: number): void
   );
 
   server.tool(
+    "find_nodes",
+    "Search the current page for layers by name and/or text content without reading the whole file. Returns only the matches: id, name, type, where it sits (path of parent names), size, and for text layers a snippet. Use it to locate something in a large file, then get_node or get_screenshot the ids it returns. When multiple files are connected, specify fileKey.",
+    toolInputSchemas.find_nodes.shape,
+    async ({ query, searchIn, withinId, types, limit, fileKey }): Promise<ToolResult> =>
+      renderResponse(() =>
+        node.sendWithParams(
+          "find_nodes",
+          withinId ? [withinId] : undefined,
+          { query, searchIn, types, limit },
+          fileKey
+        )
+      )
+  );
+
+  server.tool(
     "get_layout_tree",
     "Read absolute node transforms and layout bounds for a capture root. Separate screenshot calls are non-atomic.",
     toolInputSchemas.get_layout_tree.shape,

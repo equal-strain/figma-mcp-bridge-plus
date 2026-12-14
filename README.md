@@ -23,6 +23,7 @@ This is a fork of [Figma MCP Bridge](https://github.com/gethopp/figma-mcp-bridge
 
 - **Screenshots come back as images.** `get_screenshot` returns PNG and JPG exports as real images the AI can look at, instead of base64 text. A large frame used to cost millions of characters of context; now it costs about as much as any other image. SVG exports come back as markup. Long frames that would be too big for the AI client are shrunk or sent as JPG automatically, with a note saying so; `save_screenshots` always saves full size.
 - **Choose where files are saved.** Set `FIGMA_BRIDGE_WORKDIR` to the folder `save_screenshots` writes to and the file tools read from. Without it, desktop AI apps often start the server in a system folder (on Windows, `C:\Windows\System32`) and saving fails.
+- **Search instead of reading everything.** `find_nodes` looks up layers by name or text inside Figma and returns only the matches, so the AI can find things in very large files. Page overviews from `get_design_context` also stop at the requested depth instead of reading every layer first, which used to freeze Figma on big pages.
 - **A quieter plugin window.** It shows the file, the selection, the last action and the connection status, and collapses to a single line so it stays out of your way.
 
 ## Quick Start
@@ -66,6 +67,7 @@ Open a Figma file, run the plugin, and start prompting your AI tool. The server 
 | `list_files`                   | List all connected Figma files (supports multi-file workflows)                                           |
 | `get_document`                 | Get the current Figma page document tree                                                                 |
 | `get_selection`                | Get the currently selected nodes in Figma                                                                |
+| `find_nodes`                   | Search the current page by layer name or text and return only the matches                                |
 | `get_node`                     | Get a specific Figma node by ID (colon format, e.g. `4029:12345`)                                        |
 | `get_prototype_connections`    | Read prototype interactions on a node and its descendants                                                |
 | `trace_prototype_flow`         | Trace prototype navigation between screens                                                               |

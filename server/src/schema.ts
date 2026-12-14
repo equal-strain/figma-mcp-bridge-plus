@@ -968,6 +968,34 @@ export const toolInputSchemas = {
     fileKey: fileKeyField,
   }),
 
+  find_nodes: z.object({
+    query: z
+      .string()
+      .min(1)
+      .describe(
+        "Text to look for, case-insensitive. Matches layer names and, by default, text content."
+      ),
+    searchIn: z
+      .enum(["names", "text", "both"])
+      .optional()
+      .describe("What to match: layer names, text layer content, or both (default both)"),
+    withinId: createFigmaNodeIdSchema()
+      .optional()
+      .describe("Only search inside this frame or section. Defaults to the whole current page."),
+    types: z
+      .array(z.string().min(1))
+      .optional()
+      .describe("Only return these node types, e.g. ['FRAME', 'SECTION', 'TEXT']"),
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(200)
+      .optional()
+      .describe("Most matches to return (default 30)"),
+    fileKey: fileKeyField,
+  }),
+
   get_layout_tree: z.object({
     rootId: createFigmaNodeIdSchema(),
     maxNodes: z.number().int().min(1).max(10000).optional(),
@@ -1448,6 +1476,7 @@ const rpcToArgs: Record<
   get_document: (_nodeIds, params) => ({ ...params }),
   get_selection: (_nodeIds, params) => ({ ...params }),
   get_layout_tree: (nodeIds, params) => ({ ...params, rootId: nodeIds?.[0] }),
+  find_nodes: (_nodeIds, params) => ({ ...params }),
   get_node: (nodeIds, params) => ({ ...params, nodeId: nodeIds?.[0] }),
   get_prototype_connections: (nodeIds, params) => ({ ...params, nodeId: nodeIds?.[0] }),
   trace_prototype_flow: (nodeIds, params) => ({ ...params, nodeId: nodeIds?.[0] }),

@@ -11,6 +11,7 @@ type RequestType =
   | "trace_prototype_flow"
   | "set_reactions"
   | "get_layout_tree"
+  | "find_nodes"
   | "get_styles"
   | "get_metadata"
   | "get_design_context"
@@ -541,6 +542,81 @@ const handleRequest = async (request: ServerRequest): Promise<PluginResponse> =>
           requestId: request.requestId,
           data: figma.currentPage.selection.map((node) => serializeNode(node)),
         };
+      case "find_nodes": {
+        const query = typeof request.params?.query === "string" ? request.params.query.trim() : "";
+        if (!query) throw new Error("find_nodes needs a query");
+        const needle = query.toLowerCase();
+        const searchIn =
+          request.params?.searchIn === "names" || request.params?.searchIn === "text"
+            ? request.params.searchIn
+            : "both";
+        const types = Array.isArray(request.params?.types)
+          ? new Set(request.params.types.filter((t): t is string => typeof t === "string"))
+          : undefined;
+        const limit =
+          typeof request.params?.limit === "number"
+            ? Math.min(Math.max(Math.floor(request.params.limit), 1), 200)
+            : 30;
+
+        let root: BaseNode & ChildrenMixin = figma.currentPage;
+        const withinId = request.nodeIds?.[0];
+        if (withinId) {
+          const within = await figma.getNodeByIdAsync(withinId);
+          if (!within || within.type === "DOCUMENT" || !("findAll" in within)) {
+            throw new Error(`find_nodes: ${withinId} not found or has no children`);
+          }
+          root = within;
+        }
+
+        const matchesNode = (node: SceneNode): boolean => {
+          if (types && !types.has(node.type)) return false;
+          if (searchIn !== "text" && node.name.toLowerCase().includes(needle)) return true;
+          if (searchIn !== "names" && node.type === "TEXT") {
+            return node.characters.toLowerCase().includes(needle);
+          }
+          return false;
+        };
+
+        // Skipping hidden instance internals makes large-file searches much faster;
+        // restore the setting so other tools behave as before.
+        const previousSkip = figma.skipInvisibleInstanceChildren;
+        figma.skipInvisibleInstanceChildren = true;
+        let found: SceneNode[];
+        try {
+          found = root.findAll(matchesNode);
+        } finally {
+          figma.skipInvisibleInstanceChildren = previousSkip;
+        }
+
+        const pathOf = (node: SceneNode): string => {
+          const names: string[] = [];
+          let parent = node.parent;
+          while (parent && parent.type !== "PAGE" && parent.type !== "DOCUMENT") {
+            names.unshift(parent.name);
+            parent = parent.parent;
+          }
+          return names.join(" › ");
+        };
+
+        return {
+          type: request.type,
+          requestId: request.requestId,
+          data: {
+            query,
+            total: found.length,
+            truncated: found.length > limit,
+            matches: found.slice(0, limit).map((node) => ({
+              id: node.id,
+              name: node.name,
+              type: node.type,
+              path: pathOf(node),
+              width: Math.round(node.width),
+              height: Math.round(node.height),
+              ...(node.type === "TEXT" ? { text: node.characters.slice(0, 120) } : {}),
+            })),
+          },
+        };
+      }
       case "get_layout_tree": {
         const rootId = request.nodeIds?.[0];
         if (!rootId) throw new Error("rootId is required");
@@ -734,46 +810,11 @@ const handleRequest = async (request: ServerRequest): Promise<PluginResponse> =>
       }
       case "get_design_context": {
         const depth = typeof request.params?.depth === "number" ? request.params.depth : 2;
-        const serializeWithDepth = async (
-          node: SerializableNode,
-          currentDepth: number
-        ): Promise<ReturnType<typeof serializeNode>> => {
-          const serialized = serializeNode(node);
-          if (currentDepth >= depth && serialized.children) {
-            // Truncate children at depth limit, but show count
-            return {
-              ...serialized,
-              children: undefined,
-              childCount:
-                (node as ChildrenMixin & SceneNode).children?.filter((c) => c.visible !== false)
-                  .length ?? 0,
-            } as ReturnType<typeof serializeNode> & { childCount: number };
-          }
-          if (serialized.children) {
-            const childNodes = await Promise.all(
-              serialized.children.map((child) => figma.getNodeByIdAsync(child.id))
-            );
-            const serializedChildren = await Promise.all(
-              childNodes
-                .filter(
-                  (n): n is SceneNode =>
-                    n !== null && n.type !== "DOCUMENT" && "visible" in n && n.visible !== false
-                )
-                .map((n) => serializeWithDepth(n, currentDepth + 1))
-            );
-            return {
-              ...serialized,
-              children: serializedChildren,
-            };
-          }
-          return serialized;
-        };
-
         const selection = figma.currentPage.selection;
         const contextNodes =
           selection.length > 0
-            ? await Promise.all(selection.map((node) => serializeWithDepth(node, 0)))
-            : [await serializeWithDepth(figma.currentPage, 0)];
+            ? selection.map((node) => serializeNode(node, depth))
+            : [serializeNode(figma.currentPage, depth)];
 
         return {
           type: request.type,

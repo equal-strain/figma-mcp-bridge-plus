@@ -361,7 +361,16 @@ const serializeStyles = (node: SerializableNode): SerializedStyles => {
  */
 export type SerializableNode = SceneNode | PageNode;
 
-export const serializeNode = (node: SerializableNode): SerializedNode => {
+/**
+ * Serializes a node and its visible descendants. With maxDepth, children below
+ * that level are not read at all and are reported as a childCount instead, so a
+ * page overview doesn't walk (and freeze Figma on) thousands of layers.
+ */
+export const serializeNode = (
+  node: SerializableNode,
+  maxDepth = Infinity,
+  depth = 0
+): SerializedNode => {
   const base: SerializedNode = {
     id: node.id,
     name: node.name,
@@ -388,11 +397,13 @@ export const serializeNode = (node: SerializableNode): SerializedNode => {
   }
 
   if ("children" in node) {
+    const visibleChildren = node.children.filter((child) => child.visible !== false);
+    if (depth >= maxDepth) {
+      return { ...base, childCount: visibleChildren.length };
+    }
     return {
       ...base,
-      children: node.children
-        .filter((child) => child.visible !== false)
-        .map((child) => serializeNode(child)),
+      children: visibleChildren.map((child) => serializeNode(child, maxDepth, depth + 1)),
     };
   }
 
