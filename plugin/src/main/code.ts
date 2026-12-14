@@ -3206,15 +3206,17 @@ const handleRequest = async (request: ServerRequest): Promise<PluginResponse> =>
 };
 
 const UI_WIDTH = 260;
+/** Starting height; the UI reports its real content height once it renders. */
 const UI_EXPANDED_HEIGHT = 262;
 /** Just the status bar: the collapsed ("minimized") window. */
 const UI_COLLAPSED_HEIGHT = 56;
 const UI_COLLAPSED_KEY = "ui-collapsed";
 
 let uiCollapsed = false;
+let uiExpandedHeight = UI_EXPANDED_HEIGHT;
 
 const applyUiSize = () => {
-  figma.ui.resize(UI_WIDTH, uiCollapsed ? UI_COLLAPSED_HEIGHT : UI_EXPANDED_HEIGHT);
+  figma.ui.resize(UI_WIDTH, uiCollapsed ? UI_COLLAPSED_HEIGHT : uiExpandedHeight);
 };
 
 const postUiCollapseState = () => {
@@ -3252,6 +3254,16 @@ figma.ui.onmessage = async (message) => {
 
   if (message.type === "request-ui-state") {
     postUiCollapseState();
+    return;
+  }
+
+  if (message.type === "ui-height") {
+    // Fit the window to the content so the spacing stays even as values wrap or change.
+    const height = typeof message.height === "number" ? Math.round(message.height) : NaN;
+    if (Number.isFinite(height) && height >= 80 && height <= 600) {
+      uiExpandedHeight = height;
+      if (!uiCollapsed) applyUiSize();
+    }
     return;
   }
 
