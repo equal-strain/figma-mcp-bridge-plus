@@ -29,19 +29,15 @@ This is a fork of [Figma MCP Bridge](https://github.com/gethopp/figma-mcp-bridge
 
 The full setup guide, with screenshots of each step, is at [unslop.email/tools/figma-mcp-bridge](https://unslop.email/tools/figma-mcp-bridge).
 
-### 1. Download it
+### 1. Add the MCP server to your AI tool
 
-Download [figma-mcp-bridge-plus.zip](https://github.com/equal-strain/figma-mcp-bridge-plus/raw/main/figma-mcp-bridge-plus.zip) and unzip it somewhere you won't delete it. You need [Node.js](https://nodejs.org) 20 or newer. Nothing else to install.
-
-### 2. Add the MCP server to your AI tool
-
-Add this to your AI tool's MCP configuration (Claude Desktop, Cursor, Windsurf and others), with the paths changed to where you unzipped it:
+You need [Node.js](https://nodejs.org) 20 or newer. Add this to your AI tool's MCP configuration (Claude Desktop, Cursor, Windsurf and others):
 
 ```json
 {
   "figma-mcp-bridge-plus": {
-    "command": "node",
-    "args": ["/path/to/figma-mcp-bridge-plus/server/figma-mcp-bridge-plus.mjs"],
+    "command": "npx",
+    "args": ["-y", "figma-mcp-bridge-plus"],
     "env": {
       "FIGMA_BRIDGE_WORKDIR": "/path/to/a/folder/for/screenshots"
     }
@@ -49,7 +45,11 @@ Add this to your AI tool's MCP configuration (Claude Desktop, Cursor, Windsurf a
 }
 ```
 
-`FIGMA_BRIDGE_WORKDIR` is optional. It's the folder screenshots are saved to when you ask the AI to save them. On Windows, write paths with forward slashes, like `C:/Users/you/figma-mcp-bridge-plus/server/figma-mcp-bridge-plus.mjs`. Restart your AI tool afterwards.
+On Windows, Claude Desktop needs `"command": "cmd"` and `"args": ["/c", "npx", "-y", "figma-mcp-bridge-plus"]`. `FIGMA_BRIDGE_WORKDIR` is optional: it's the folder screenshots are saved to when you ask the AI to save them. Restart your AI tool afterwards. Updates install themselves each time it starts.
+
+### 2. Download the Figma plugin
+
+Download [figma-mcp-bridge-plus.zip](https://github.com/equal-strain/figma-mcp-bridge-plus/raw/main/figma-mcp-bridge-plus.zip) and unzip it somewhere you won't delete it. If you'd rather not use npm, the zip also has the server as one file you can run with `node server/figma-mcp-bridge-plus.mjs`.
 
 ### 3. Add the Figma plugin
 
