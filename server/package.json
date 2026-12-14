@@ -1,6 +1,6 @@
 {
   "name": "figma-mcp-bridge-plus",
-  "version": "0.0.29",
+  "version": "1.0.0",
   "description": "Let Claude and other AI tools read and edit your Figma files through a local plugin. No API key or Figma token needed.",
   "type": "module",
   "bin": {
