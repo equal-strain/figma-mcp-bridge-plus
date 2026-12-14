@@ -21,7 +21,7 @@ This is a fork of [Figma MCP Bridge](https://github.com/gethopp/figma-mcp-bridge
 
 ## What's different in Plus
 
-- **Screenshots come back as images.** `get_screenshot` returns PNG and JPG exports as real images the AI can look at, instead of base64 text. A large frame used to cost millions of characters of context; now it costs about as much as any other image. SVG exports come back as markup.
+- **Screenshots come back as images.** `get_screenshot` returns PNG and JPG exports as real images the AI can look at, instead of base64 text. A large frame used to cost millions of characters of context; now it costs about as much as any other image. SVG exports come back as markup. Long frames that would be too big for the AI client are shrunk or sent as JPG automatically, with a note saying so; `save_screenshots` always saves full size.
 - **Choose where files are saved.** Set `FIGMA_BRIDGE_WORKDIR` to the folder `save_screenshots` writes to and the file tools read from. Without it, desktop AI apps often start the server in a system folder (on Windows, `C:\Windows\System32`) and saving fails.
 - **A quieter plugin window.** It shows the file, the selection, the last action and the connection status, and collapses to a single line so it stays out of your way.
 
@@ -150,7 +150,7 @@ All tools accept an optional `fileKey` parameter when multiple Figma files are c
 - `run_script` executes arbitrary JavaScript in the open file, so it is off unless the MCP server runs with `FIGMA_BRIDGE_ENABLE_RUN_SCRIPT=1` (see [Enabling `run_script`](#enabling-run_script)). The code is the body of an async function with `figma` in scope, and its `return` value must be JSON-serializable. Code that calls `.remove()` is rejected unless `allowRemove: true` is passed; this guards against accidental deletions and is not a security boundary. The server stops waiting after 3 minutes, but a script stuck in a loop keeps the plugin busy until it is closed. Works in Figma and FigJam.
 - Text edits automatically load the fonts currently used by the target text node before applying the new content.
 - New text nodes default to `Inter Regular` unless a font is provided.
-- `create_image` reads local paths relative to the working folder (`FIGMA_BRIDGE_WORKDIR`, or the MCP server working directory) unless you pass an absolute path.
+- `create_image` reads PNG, JPG, GIF and WebP files from any absolute path, or relative to the working folder (`FIGMA_BRIDGE_WORKDIR`). Figma only accepts images up to 4096 × 4096 pixels.
 - `create_svg` accepts raw `<svg>` markup or a local SVG path inside the MCP server working directory. SVG payloads are limited to 2 MiB.
 - `import_html_layers` takes a JSON file produced by [html-figma](https://github.com/sergcen/html-to-figma)'s browser `htmlToFigma()`. The path resolves relative to the MCP server working directory and must stay inside it, even when absolute. Everything lands inside one wrapper frame, and the response reports `layerCount` against `expectedLayerCount` so partial imports are visible.
 - `create_page` returns the new page's ID — pass it as `parentId` to `create_frame` / `create_text` / `create_shape` / `create_image` to author content on that page without switching the editor.
