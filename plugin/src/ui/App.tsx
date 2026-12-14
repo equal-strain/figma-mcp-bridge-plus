@@ -91,6 +91,7 @@ export default function App() {
   const [lastAction, setLastAction] = useState<LastAction | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const socketRef = useRef<WebSocket | null>(null);
+  const bodyRef = useRef<HTMLDivElement | null>(null);
   const reconnectTimer = useRef<number | null>(null);
 
   // Keeps "just now" / "2 min ago" current without a re-render per request.
@@ -150,6 +151,20 @@ export default function App() {
       window.removeEventListener("message", handleMessage);
     };
   }, []);
+
+  // Report the open view's real height so the window fits its content.
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (!body || collapsed) return;
+    const report = () => {
+      const height = Math.ceil(body.getBoundingClientRect().height);
+      if (height > 0) parent.postMessage({ pluginMessage: { type: "ui-height", height } }, "*");
+    };
+    report();
+    const observer = new ResizeObserver(report);
+    observer.observe(body);
+    return () => observer.disconnect();
+  }, [collapsed]);
 
   const toggleCollapsed = () => {
     setCollapsed((previous) => {
@@ -263,7 +278,7 @@ export default function App() {
         </svg>
       </button>
 
-      <div className="body">
+      <div className="body" ref={bodyRef}>
         <dl className="info">
           <dt>File</dt>
           <dd title={status.fileName}>{status.fileName}</dd>

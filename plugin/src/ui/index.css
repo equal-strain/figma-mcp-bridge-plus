@@ -89,8 +89,6 @@ a:hover {
 }
 
 .body {
-  flex: 1;
-  min-height: 0;
   display: flex;
   flex-direction: column;
 }
@@ -122,7 +120,6 @@ a:hover {
 }
 
 .hint {
-  flex: 1;
   padding: 0 14px 14px;
   color: var(--muted);
   line-height: 1.45;
