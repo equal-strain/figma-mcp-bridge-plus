@@ -1,14 +1,13 @@
 :root {
-  --bg-primary: #0f172b;
-  --text-label: #cad5e2;
-  --text-value: #f1f5f9;
-  --badge-bg: #ffffff;
-  --badge-border: #d5d7da;
-  --badge-text: #414651;
-  --dot-connected: #17b26a;
-  --dot-disconnected: #f04438;
-  --text-white: #ffffff;
-  --toggle-hover: rgba(255, 255, 255, 0.1);
+  --bg: #f5f5f5;
+  --text: #111111;
+  --muted: #6b6b6b;
+  --line: #e4e4e4;
+  --accent: #ff5b1f;
+  --accent-hover: #d9440e;
+  --dot-connected: #16a34a;
+  --dot-disconnected: #dc2626;
+  --toggle-hover: rgba(0, 0, 0, 0.06);
 }
 
 * {
@@ -24,8 +23,19 @@ body {
     system-ui,
     -apple-system,
     sans-serif;
-  background: var(--bg-primary);
-  color: var(--text-value);
+  font-size: 12px;
+  line-height: 18px;
+  background: var(--bg);
+  color: var(--text);
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+a:hover {
+  color: var(--accent-hover);
 }
 
 .container {
@@ -39,32 +49,34 @@ body {
 .titlebar {
   display: flex;
   align-items: center;
-  height: 36px;
+  gap: 12px;
+  height: 40px;
   flex-shrink: 0;
-  padding: 0 38px 0 14px;
+  padding: 0 44px 0 16px;
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 .collapse-toggle {
   position: absolute;
-  top: 7px;
+  top: 8px;
   right: 8px;
   z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: none;
   border-radius: 4px;
   background: transparent;
-  color: var(--text-label);
+  color: var(--text);
   cursor: pointer;
 }
 
 .collapse-toggle:hover {
   background: var(--toggle-hover);
-  color: var(--text-value);
 }
 
 .collapse-toggle svg {
@@ -78,101 +90,79 @@ body {
 .body {
   flex: 1;
   min-height: 0;
-  padding: 14px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
 }
 
 .container.collapsed .body {
   display: none;
 }
 
-.info-section {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  /* Keeps a long file name clear of the floating toggle. */
-  padding-right: 26px;
+.info {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr);
+  row-gap: 8px;
+  column-gap: 12px;
+  /* Right padding keeps a long file name clear of the floating toggle. */
+  padding: 16px 40px 16px 16px;
+  font-size: 13px;
 }
 
-.info-row {
-  display: flex;
-  align-items: baseline;
-  font-size: 12px;
-  line-height: 18px;
+.info dt {
+  color: var(--muted);
 }
 
-.info-label {
-  color: var(--text-label);
-  width: 82px;
-  flex-shrink: 0;
+.info dd {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.info-value {
-  color: var(--text-value);
+.info dd.failed {
+  color: var(--dot-disconnected);
+}
+
+.hint {
+  flex: 1;
+  padding: 0 16px 16px;
+  color: var(--muted);
+  line-height: 1.45;
 }
 
 .footer {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-}
-
-.badge {
-  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 6px;
-  border-radius: 6px;
-  background: var(--badge-bg);
-  border: 1px solid var(--badge-border);
-  font-size: 12px;
-  line-height: 18px;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
   white-space: nowrap;
 }
 
-.badge .dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+.muted {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
   flex-shrink: 0;
 }
 
-.badge.connected .dot {
+.status .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.status.connected .dot {
   background: var(--dot-connected);
 }
 
-.badge.disconnected .dot {
+.status.disconnected .dot {
   background: var(--dot-disconnected);
-}
-
-.badge .badge-text {
-  color: var(--badge-text);
-  font-weight: 500;
-}
-
-.branding {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.branding:hover {
-  opacity: 0.85;
-}
-
-.branding .logo {
-  height: 22px;
-  width: auto;
-}
-
-.branding .sponsored-text {
-  color: var(--text-white);
-  font-size: 10px;
-  line-height: 1.4;
-  text-align: right;
 }

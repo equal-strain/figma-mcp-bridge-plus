@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for AI coding agents (and the humans driving them) contributing to Figma MCP Bridge. Read this before writing code or opening a PR. Small, focused, verified PRs get merged quickly; large or noisy ones get sent back.
+Guidance for AI coding agents (and the humans driving them) contributing to Figma MCP Bridge Plus. Read this before writing code or opening a PR. Small, focused, verified PRs get merged quickly; large or noisy ones get sent back.
 
 ## What this project is
 

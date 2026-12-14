@@ -174,7 +174,6 @@ export const setNodePropertiesInput = setNodePropertiesShape
     "At least one property must be provided"
   );
 
-
 /** Figma's native constraint values (UI: Left/Top=MIN, Right/Bottom=MAX, Left & Right/Top & Bottom=STRETCH). */
 const nodeConstraint = z.enum(["MIN", "MAX", "CENTER", "STRETCH", "SCALE"]);
 
@@ -1239,7 +1238,7 @@ export const toolInputSchemas = {
             .string()
             .min(1)
             .describe(
-              "Output file path (relative paths resolve from the MCP server current working directory)"
+              "Output file path. Relative paths resolve from FIGMA_BRIDGE_WORKDIR if set, otherwise the MCP server working directory; the file must stay inside that folder."
             ),
           format: createExportFormatSchema()
             .optional()

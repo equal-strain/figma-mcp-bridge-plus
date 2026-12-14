@@ -56,12 +56,25 @@ const MAX_IMAGE_BYTES = 32 * 1024 * 1024;
 const IMAGE_FETCH_TIMEOUT_MS = 15_000;
 const MAX_IMAGE_REDIRECTS = 5;
 
+type ToolContent =
+  { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
+
 type ToolResult = {
-  content: Array<{ type: "text"; text: string }>;
+  content: ToolContent[];
   isError?: boolean;
 };
 
 export type ExportFormat = "PNG" | "SVG" | "JPG" | "PDF";
+
+/**
+ * Folder that file tools read from and write to. AI desktop apps often start
+ * the server in a system folder (e.g. C:\Windows\System32), so
+ * FIGMA_BRIDGE_WORKDIR lets users point file tools at a folder of their own.
+ */
+export function getWorkspaceRoot(): string {
+  const configured = process.env.FIGMA_BRIDGE_WORKDIR?.trim();
+  return configured ? path.resolve(configured) : process.cwd();
+}
 
 /** `run_script` executes arbitrary code in the user's file, so it stays off unless explicitly enabled. */
 export function isRunScriptEnabled(): boolean {
@@ -247,14 +260,16 @@ export function registerTools(server: McpServer, node: Node, port: number): void
 
   server.tool(
     "get_screenshot",
-    "Export a screenshot of the selected nodes or specific nodes by ID. Returns base64-encoded image data. Works in both Figma and FigJam. When multiple files are connected, specify fileKey.",
+    "Export a screenshot of the selected nodes or specific nodes by ID. PNG and JPG come back as images you can see directly, SVG as markup text, and PDF as metadata only (use save_screenshots to write a PDF to disk). Each image is followed by its nodeId, name and size. Works in both Figma and FigJam. When multiple files are connected, specify fileKey.",
     toolInputSchemas.get_screenshot.shape,
     async ({ nodeIds, format, scale, clip, fileKey }): Promise<ToolResult> => {
       const params: Record<string, unknown> = {};
       if (format) params.format = format;
       if (scale !== undefined && scale > 0) params.scale = scale;
       if (clip !== undefined) params.clip = clip;
-      return renderResponse(() => node.sendWithParams("get_screenshot", nodeIds, params, fileKey));
+      return renderScreenshotResponse(() =>
+        node.sendWithParams("get_screenshot", nodeIds, params, fileKey)
+      );
     }
   );
 
@@ -513,7 +528,7 @@ export function registerTools(server: McpServer, node: Node, port: number): void
     createImageInput.shape,
     async ({ source, fileKey, ...params }): Promise<ToolResult> => {
       try {
-        const imageBase64 = await loadImageSourceAsBase64(source, process.cwd());
+        const imageBase64 = await loadImageSourceAsBase64(source, getWorkspaceRoot());
         return await renderResponse(() =>
           node.sendWithParams("create_image", undefined, { ...params, imageBase64 }, fileKey)
         );
@@ -537,7 +552,7 @@ export function registerTools(server: McpServer, node: Node, port: number): void
     createSvgInput.shape,
     async ({ source, fileKey, ...params }): Promise<ToolResult> => {
       try {
-        const svgText = await loadSvgSource(source, process.cwd());
+        const svgText = await loadSvgSource(source, getWorkspaceRoot());
         return await renderResponse(() =>
           node.sendWithParams("create_svg", undefined, { ...params, svgText }, fileKey)
         );
@@ -561,7 +576,7 @@ export function registerTools(server: McpServer, node: Node, port: number): void
     importHtmlLayersInput.shape,
     async ({ source, fileKey, ...params }): Promise<ToolResult> => {
       try {
-        const layers = await loadLayersJson(source, process.cwd());
+        const layers = await loadLayersJson(source, getWorkspaceRoot());
         return await renderResponse(() =>
           node.sendWithParams("import_html_layers", undefined, { ...params, layers }, fileKey)
         );
@@ -929,7 +944,7 @@ export async function executeSaveScreenshots(
       sender,
       item,
       index,
-      process.cwd(),
+      getWorkspaceRoot(),
       format,
       scale,
       clip
@@ -979,6 +994,85 @@ async function renderResponse(fn: () => Promise<BridgeResponse>): Promise<ToolRe
   }
 }
 
+const SCREENSHOT_MIME_TYPES: Partial<Record<ExportFormat, string>> = {
+  PNG: "image/png",
+  JPG: "image/jpeg",
+};
+
+function isScreenshotExport(value: unknown): value is ScreenshotExport {
+  if (typeof value !== "object" || value === null) return false;
+  return (
+    "nodeId" in value &&
+    typeof value.nodeId === "string" &&
+    "base64" in value &&
+    typeof value.base64 === "string" &&
+    "format" in value &&
+    typeof value.format === "string"
+  );
+}
+
+/**
+ * Like renderResponse, but returns raster exports as MCP image content.
+ * Clients then see the picture itself (roughly a thousand tokens) instead of
+ * base64 text, which can run to millions of characters for a large frame.
+ * @param fn - Bridge call to execute.
+ * @returns Tool result with one image (or SVG text) plus metadata per exported node.
+ */
+async function renderScreenshotResponse(fn: () => Promise<BridgeResponse>): Promise<ToolResult> {
+  try {
+    const resp = await fn();
+    if (resp.error) {
+      return { content: [{ type: "text", text: resp.error }], isError: true };
+    }
+    const data = resp.data;
+    const exports =
+      typeof data === "object" && data !== null && "exports" in data && Array.isArray(data.exports)
+        ? data.exports.filter(isScreenshotExport)
+        : [];
+    if (exports.length === 0) {
+      return { content: [{ type: "text", text: JSON.stringify(data) }] };
+    }
+
+    const content: ToolContent[] = [];
+    for (const item of exports) {
+      const meta = {
+        nodeId: item.nodeId,
+        nodeName: item.nodeName,
+        format: item.format,
+        width: item.width,
+        height: item.height,
+      };
+      const mimeType = SCREENSHOT_MIME_TYPES[item.format];
+      if (mimeType) {
+        content.push({ type: "image", data: item.base64, mimeType });
+        content.push({ type: "text", text: JSON.stringify(meta) });
+      } else if (item.format === "SVG") {
+        content.push({
+          type: "text",
+          text: JSON.stringify({
+            ...meta,
+            svg: Buffer.from(item.base64, "base64").toString("utf8"),
+          }),
+        });
+      } else {
+        content.push({
+          type: "text",
+          text: JSON.stringify({
+            ...meta,
+            note: "PDF exports can't be shown inline. Use save_screenshots to write the PDF to a file.",
+          }),
+        });
+      }
+    }
+    return { content };
+  } catch (err) {
+    return {
+      content: [{ type: "text", text: err instanceof Error ? err.message : String(err) }],
+      isError: true,
+    };
+  }
+}
+
 /**
  * Parses raw tool arguments with a Zod schema and returns a typed result or a tool error.
  * @param schema - Zod schema to validate against.
@@ -1017,7 +1111,9 @@ function resolveAndValidateOutputPath(outputPath: string, workspaceRoot: string)
   const relativePath = path.relative(resolvedRoot, resolvedPath);
   const escapesRoot = relativePath.startsWith("..") || path.isAbsolute(relativePath);
   if (escapesRoot) {
-    throw new Error(`outputPath must be inside the MCP server working directory: ${resolvedRoot}`);
+    throw new Error(
+      `outputPath must be inside ${resolvedRoot}. Set FIGMA_BRIDGE_WORKDIR in the MCP config to save somewhere else.`
+    );
   }
   return resolvedPath;
 }
@@ -1326,7 +1422,7 @@ async function requestPublicImage(url: URL, signal: AbortSignal): Promise<Incomi
         {
           agent: useAgent(url.href),
           signal,
-          headers: { "accept-encoding": "identity", "user-agent": "figma-mcp-bridge" },
+          headers: { "accept-encoding": "identity", "user-agent": "figma-mcp-bridge-plus" },
         },
         resolve
       )

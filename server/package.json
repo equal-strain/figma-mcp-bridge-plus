@@ -1,10 +1,10 @@
 {
-  "name": "@gethopp/figma-mcp-bridge",
+  "name": "figma-mcp-bridge-plus",
   "version": "0.0.29",
-  "description": "MCP server that bridges Figma plugin data to AI tools without hitting API rate limits",
+  "description": "Let Claude and other AI tools read and edit your Figma files through a local plugin. No API key or Figma token needed.",
   "type": "module",
   "bin": {
-    "figma-mcp-bridge": "dist/index.js"
+    "figma-mcp-bridge-plus": "dist/index.js"
   },
   "main": "dist/index.js",
   "files": [
@@ -23,12 +23,12 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/gethopp/figma-mcp-bridge.git",
+    "url": "git+https://github.com/equal-strain/figma-mcp-bridge-plus.git",
     "directory": "server"
   },
-  "homepage": "https://github.com/gethopp/figma-mcp-bridge#readme",
+  "homepage": "https://github.com/equal-strain/figma-mcp-bridge-plus#readme",
   "bugs": {
-    "url": "https://github.com/gethopp/figma-mcp-bridge/issues"
+    "url": "https://github.com/equal-strain/figma-mcp-bridge-plus/issues"
   },
   "license": "MIT",
   "dependencies": {

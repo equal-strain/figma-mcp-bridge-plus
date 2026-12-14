@@ -123,10 +123,10 @@ const getFileKey = (): string => {
   if (!cachedFallbackFileKey) {
     cachedFallbackFileKey = generateFallbackFileKey();
     console.warn(
-      `[figma-mcp-bridge] figma.fileKey unavailable for "${figma.root.name}". ` +
+      `[figma-mcp-bridge-plus] figma.fileKey unavailable for "${figma.root.name}". ` +
         `Using session fallback key "${cachedFallbackFileKey}". ` +
         `If you encounter this in a built plugin, please report at ` +
-        `https://github.com/gethopp/figma-mcp-bridge/issues with steps to reproduce.`
+        `https://github.com/equal-strain/figma-mcp-bridge-plus/issues with steps to reproduce.`
     );
   }
   return cachedFallbackFileKey;
@@ -1364,11 +1364,9 @@ const handleRequest = async (request: ServerRequest): Promise<PluginResponse> =>
             ) {
               throw new Error(`Node does not support fill styles: ${node.id} (${node.type})`);
             }
-            previousStyleId =
-              typeof node.fillStyleId === "symbol" ? "mixed" : node.fillStyleId;
+            previousStyleId = typeof node.fillStyleId === "symbol" ? "mixed" : node.fillStyleId;
             await node.setFillStyleIdAsync(style.id);
-            linkedStyleId =
-              typeof node.fillStyleId === "symbol" ? "mixed" : node.fillStyleId;
+            linkedStyleId = typeof node.fillStyleId === "symbol" ? "mixed" : node.fillStyleId;
           } else {
             if (
               !("setStrokeStyleIdAsync" in node) ||
@@ -1377,11 +1375,9 @@ const handleRequest = async (request: ServerRequest): Promise<PluginResponse> =>
             ) {
               throw new Error(`Node does not support stroke styles: ${node.id} (${node.type})`);
             }
-            previousStyleId =
-              typeof node.strokeStyleId === "symbol" ? "mixed" : node.strokeStyleId;
+            previousStyleId = typeof node.strokeStyleId === "symbol" ? "mixed" : node.strokeStyleId;
             await node.setStrokeStyleIdAsync(style.id);
-            linkedStyleId =
-              typeof node.strokeStyleId === "symbol" ? "mixed" : node.strokeStyleId;
+            linkedStyleId = typeof node.strokeStyleId === "symbol" ? "mixed" : node.strokeStyleId;
           }
 
           if (linkedStyleId !== style.id) {
@@ -3154,10 +3150,10 @@ const handleRequest = async (request: ServerRequest): Promise<PluginResponse> =>
   }
 };
 
-const UI_WIDTH = 320;
-const UI_EXPANDED_HEIGHT = 180;
+const UI_WIDTH = 360;
+const UI_EXPANDED_HEIGHT = 200;
 /** Just the status bar: the collapsed ("minimized") window. */
-const UI_COLLAPSED_HEIGHT = 36;
+const UI_COLLAPSED_HEIGHT = 40;
 const UI_COLLAPSED_KEY = "ui-collapsed";
 
 let uiCollapsed = false;

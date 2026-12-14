@@ -1,5 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import hoppLogo from "./assets/hopp-logo.png";
+import React, { useEffect, useRef, useState } from "react";
 
 type RequestType =
   | "get_document"
@@ -46,6 +45,12 @@ type PluginResponse = {
   error?: string;
 };
 
+type LastAction = {
+  label: string;
+  failed: boolean;
+  at: number;
+};
+
 type PluginStatus = {
   fileName: string;
   fileKey: string;
@@ -57,6 +62,24 @@ type PluginStatus = {
 // networkAccess.allowedDomains or Figma will block the connection.
 const WS_BASE_URL = import.meta.env.VITE_FIGMA_BRIDGE_WS || "ws://localhost:1994/ws";
 
+const MAINTAINER_URL = "https://unslop.email";
+const HELP_URL = "https://github.com/equal-strain/figma-mcp-bridge-plus#troubleshooting";
+
+// "get_screenshot" -> "Get screenshot"
+const describeRequest = (type: string): string => {
+  const words = type.replace(/_/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+const timeAgo = (at: number, now: number): string => {
+  const seconds = Math.max(0, Math.round((now - at) / 1000));
+  if (seconds < 10) return "just now";
+  if (seconds < 60) return `${seconds}s ago`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min ago`;
+  return `${Math.round(minutes / 60)} h ago`;
+};
+
 export default function App() {
   const [connected, setConnected] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
@@ -65,21 +88,24 @@ export default function App() {
     fileKey: "",
     selectionCount: 0,
   });
+  const [lastAction, setLastAction] = useState<LastAction | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const socketRef = useRef<WebSocket | null>(null);
   const reconnectTimer = useRef<number | null>(null);
 
-  const statusLabel = useMemo(
-    () => (connected ? "WebSocket Connected" : "Disconnected"),
-    [connected]
-  );
+  // Keeps "just now" / "2 min ago" current without a re-render per request.
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 15000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // One definition, rendered either in the collapsed bar or in the footer --
   // never both at once, since .body is hidden while collapsed.
   const statusBadge = (
-    <div className={`badge ${connected ? "connected" : "disconnected"}`}>
-      <span className="dot" />
-      <span className="badge-text">{statusLabel}</span>
-    </div>
+    <span className={`status ${connected ? "connected" : "disconnected"}`}>
+      <span className="dot" aria-hidden="true" />
+      {connected ? "Connected" : "Not connected"}
+    </span>
   );
 
   useEffect(() => {
@@ -99,6 +125,15 @@ export default function App() {
 
       if (!("requestId" in msg)) {
         return;
+      }
+
+      if (typeof msg.type === "string") {
+        setLastAction({
+          label: describeRequest(msg.type),
+          failed: typeof msg.error === "string",
+          at: Date.now(),
+        });
+        setNow(Date.now());
       }
 
       if (!socketRef.current || socketRef.current.readyState !== WebSocket.OPEN) {
@@ -194,19 +229,29 @@ export default function App() {
     };
   }, [status.fileKey, status.fileName]);
 
+  const selectionLabel =
+    status.selectionCount === 1 ? "1 layer" : `${status.selectionCount} layers`;
+
   return (
     <div className={`container ${collapsed ? "collapsed" : ""}`}>
-      {collapsed && <div className="titlebar">{statusBadge}</div>}
+      {collapsed && (
+        <div className="titlebar">
+          {statusBadge}
+          <span className="muted">
+            {connected ? "Keep open while Claude works" : "Waiting for the MCP server"}
+          </span>
+        </div>
+      )}
 
       <button
         type="button"
         className="collapse-toggle"
         onClick={toggleCollapsed}
-        title={collapsed ? "Restore" : "Minimize"}
-        aria-label={collapsed ? "Restore" : "Minimize"}
+        title={collapsed ? "Expand" : "Collapse"}
+        aria-label={collapsed ? "Expand" : "Collapse"}
         aria-expanded={!collapsed}
       >
-        <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+        <svg width="12" height="12" viewBox="0 0 10 10" aria-hidden="true">
           <path
             d="M1 3.5 L5 7 L9 3.5"
             fill="none"
@@ -219,34 +264,37 @@ export default function App() {
       </button>
 
       <div className="body">
-        <div className="info-section">
-          <div className="info-row">
-            <span className="info-label">File:</span>
-            <span className="info-value">{status.fileName}</span>
-          </div>
-          <div className="info-row">
-            <span className="info-label">Selection:</span>
-            <span className="info-value">{status.selectionCount} node(s)</span>
-          </div>
-        </div>
+        <dl className="info">
+          <dt>File</dt>
+          <dd title={status.fileName}>{status.fileName}</dd>
+          <dt>Selection</dt>
+          <dd>{selectionLabel}</dd>
+          <dt>Last action</dt>
+          <dd className={lastAction?.failed ? "failed" : undefined}>
+            {lastAction
+              ? `${lastAction.label}${lastAction.failed ? " (failed)" : ""}, ${timeAgo(lastAction.at, now)}`
+              : "None yet"}
+          </dd>
+        </dl>
+
+        <p className="hint">
+          {connected
+            ? "Keep this open while Claude works. Collapse it if it’s in the way; closing it disconnects."
+            : "Start your AI app with the MCP server configured. This window reconnects on its own."}
+        </p>
 
         <div className="footer">
           {statusBadge}
-          <a
-            href="https://www.gethopp.app/?ref=figma-mcp-bridge"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="branding"
-          >
-            <img src={hoppLogo} alt="Hopp" className="logo" />
-            <span className="sponsored-text">
-              Sponsored by Hopp
-              <br />
-              The best open-source
-              <br />
-              pair-programming app
-            </span>
-          </a>
+          <span className="muted">
+            Maintained by{" "}
+            <a href={MAINTAINER_URL} target="_blank" rel="noopener noreferrer">
+              unslop.email
+            </a>{" "}
+            ·{" "}
+            <a href={HELP_URL} target="_blank" rel="noopener noreferrer">
+              Help
+            </a>
+          </span>
         </div>
       </div>
     </div>
