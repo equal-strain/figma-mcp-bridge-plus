@@ -12,6 +12,18 @@ type RequestType =
   | "set_reactions"
   | "get_layout_tree"
   | "find_nodes"
+  | "list_components"
+  | "create_instance"
+  | "set_instance_properties"
+  | "swap_component"
+  | "detach_instance"
+  | "set_text_range_style"
+  | "apply_style"
+  | "find_replace_text"
+  | "commit_undo"
+  | "set_image_fill"
+  | "list_fonts"
+  | "check_design"
   | "get_styles"
   | "get_metadata"
   | "get_design_context"
@@ -374,6 +386,88 @@ const appendToParentIfProvided = async (node: SceneNode, parentId: unknown): Pro
   parent.appendChild(node);
 };
 
+const normalizeHex = (hex: string): string => {
+  const value = hex.trim().replace(/^#/, "").toLowerCase();
+  const full =
+    value.length === 3
+      ? value
+          .split("")
+          .map((c) => c + c)
+          .join("")
+      : value;
+  return `#${full}`;
+};
+
+const rgbToHex = (color: RGB): string =>
+  `#${[color.r, color.g, color.b]
+    .map((channel) =>
+      Math.round(channel * 255)
+        .toString(16)
+        .padStart(2, "0")
+    )
+    .join("")}`;
+
+/**
+ * Finds a component by local node id or by library key. For a component set,
+ * picks the variant whose properties match `variant`, or the default variant.
+ */
+const resolveComponent = async (
+  componentId: unknown,
+  componentKey: unknown,
+  variant: unknown
+): Promise<ComponentNode> => {
+  let found: BaseNode | null = null;
+  if (typeof componentId === "string" && componentId) {
+    found = await figma.getNodeByIdAsync(componentId);
+  } else if (typeof componentKey === "string" && componentKey) {
+    try {
+      found = await figma.importComponentByKeyAsync(componentKey);
+    } catch {
+      found = await figma.importComponentSetByKeyAsync(componentKey);
+    }
+  } else {
+    throw new Error(
+      "Pass componentId (from list_components) or componentKey (a library component)"
+    );
+  }
+  if (!found) throw new Error("Component not found");
+  if (found.type === "COMPONENT") return found;
+  if (found.type !== "COMPONENT_SET") {
+    throw new Error(`Not a component or component set: ${found.type}`);
+  }
+  const wanted =
+    typeof variant === "object" && variant !== null && !Array.isArray(variant)
+      ? Object.entries(variant as Record<string, unknown>)
+      : [];
+  if (wanted.length === 0) return found.defaultVariant;
+  const match = found.children.find((child): child is ComponentNode => {
+    if (child.type !== "COMPONENT") return false;
+    const props = child.variantProperties ?? {};
+    return wanted.every(([name, value]) =>
+      Object.entries(props).some(
+        ([k, v]) =>
+          k.toLowerCase() === name.toLowerCase() && v.toLowerCase() === String(value).toLowerCase()
+      )
+    );
+  });
+  if (!match) {
+    const options = Object.entries(found.componentPropertyDefinitions)
+      .filter(([, def]) => def.type === "VARIANT")
+      .map(([name, def]) => `${name}: ${(def.variantOptions ?? []).join(" / ")}`)
+      .join("; ");
+    throw new Error(`No variant matches ${JSON.stringify(variant)}. Options: ${options}`);
+  }
+  return match;
+};
+
+const summarizeInstanceProperties = (instance: InstanceNode): Record<string, string | boolean> =>
+  Object.fromEntries(
+    Object.entries(instance.componentProperties).map(([key, prop]) => [
+      key.split("#")[0],
+      prop.value,
+    ])
+  );
+
 const decodeBase64ToBytes = (base64: string): Uint8Array => {
   try {
     return figma.base64Decode(base64);
@@ -445,6 +539,14 @@ const EDIT_REQUEST_TYPES = new Set<RequestType>([
   "set_timeline_duration",
   "create_component_from_node",
   "combine_as_variants",
+  "create_instance",
+  "set_instance_properties",
+  "swap_component",
+  "detach_instance",
+  "set_text_range_style",
+  "apply_style",
+  "find_replace_text",
+  "set_image_fill",
 ]);
 
 const requireEditorMode = (toolName: RequestType): void => {
@@ -614,6 +716,593 @@ const handleRequest = async (request: ServerRequest): Promise<PluginResponse> =>
               height: Math.round(node.height),
               ...(node.type === "TEXT" ? { text: node.characters.slice(0, 120) } : {}),
             })),
+          },
+        };
+      }
+      case "list_components": {
+        const params = request.params ?? {};
+        const needle = typeof params.query === "string" ? params.query.trim().toLowerCase() : "";
+        const limit =
+          typeof params.limit === "number" ? Math.min(Math.max(params.limit, 1), 500) : 100;
+        if (params.allPages === true) {
+          await figma.loadAllPagesAsync();
+        }
+        const roots: readonly PageNode[] =
+          params.allPages === true ? figma.root.children : [figma.currentPage];
+        const found: (ComponentNode | ComponentSetNode)[] = [];
+        for (const page of roots) {
+          for (const node of page.findAllWithCriteria({ types: ["COMPONENT", "COMPONENT_SET"] })) {
+            // Variants are listed through their component set, not one by one.
+            if (node.type === "COMPONENT" && node.parent?.type === "COMPONENT_SET") continue;
+            if (needle && !node.name.toLowerCase().includes(needle)) continue;
+            found.push(node);
+          }
+        }
+        const describeProperties = (node: ComponentNode | ComponentSetNode) => {
+          try {
+            return Object.fromEntries(
+              Object.entries(node.componentPropertyDefinitions).map(([name, def]) => [
+                name,
+                {
+                  type: def.type,
+                  default: def.defaultValue,
+                  ...(def.variantOptions ? { options: def.variantOptions } : {}),
+                },
+              ])
+            );
+          } catch {
+            return {};
+          }
+        };
+        const pageOf = (node: BaseNode): string => {
+          let current: BaseNode | null = node;
+          while (current && current.type !== "PAGE") current = current.parent;
+          return current?.name ?? "";
+        };
+        return {
+          type: request.type,
+          requestId: request.requestId,
+          data: {
+            total: found.length,
+            truncated: found.length > limit,
+            components: found.slice(0, limit).map((node) => ({
+              id: node.id,
+              key: node.key,
+              name: node.name,
+              type: node.type,
+              page: pageOf(node),
+              ...(node.description ? { description: node.description } : {}),
+              ...(node.type === "COMPONENT_SET" ? { variantCount: node.children.length } : {}),
+              properties: describeProperties(node),
+            })),
+          },
+        };
+      }
+      case "create_instance": {
+        const params = request.params ?? {};
+        const component = await resolveComponent(
+          params.componentId,
+          params.componentKey,
+          params.variant
+        );
+        const instance = component.createInstance();
+        if (typeof params.name === "string") instance.name = params.name;
+        await appendToParentIfProvided(instance, params.parentId);
+        if (typeof params.x === "number") instance.x = params.x;
+        if (typeof params.y === "number") instance.y = params.y;
+        return {
+          type: request.type,
+          requestId: request.requestId,
+          data: {
+            nodeId: instance.id,
+            name: instance.name,
+            mainComponent: component.name,
+            parentId: instance.parent?.id,
+            x: instance.x,
+            y: instance.y,
+            width: instance.width,
+            height: instance.height,
+            properties: summarizeInstanceProperties(instance),
+          },
+        };
+      }
+      case "set_instance_properties": {
+        const nodeId = request.nodeIds?.[0];
+        if (!nodeId) throw new Error("nodeId is required for set_instance_properties");
+        const node = await getSceneNodeById(nodeId);
+        if (node.type !== "INSTANCE") {
+          throw new Error(
+            `set_instance_properties needs an INSTANCE (got ${node.type}: ${nodeId})`
+          );
+        }
+        const wanted = request.params?.properties;
+        if (typeof wanted !== "object" || wanted === null || Array.isArray(wanted)) {
+          throw new Error("properties must be an object of property name to value");
+        }
+        // Text, boolean and instance-swap properties have ids like "Label#12:3";
+        // accept the plain name too.
+        const existing = Object.keys(node.componentProperties);
+        const resolved: Record<string, string | boolean> = {};
+        for (const [name, value] of Object.entries(wanted)) {
+          if (typeof value !== "string" && typeof value !== "boolean") {
+            throw new Error(`Property ${name} must be text or true/false`);
+          }
+          const key =
+            existing.find((k) => k === name) ??
+            existing.find((k) => k.split("#")[0] === name) ??
+            existing.find((k) => k.split("#")[0].toLowerCase() === name.toLowerCase());
+          if (!key) {
+            throw new Error(
+              `Property "${name}" not found. Available: ${existing.map((k) => k.split("#")[0]).join(", ")}`
+            );
+          }
+          resolved[key] = value;
+        }
+        // Text properties need the fonts of the text layers they drive.
+        await Promise.all(
+          node
+            .findAllWithCriteria({ types: ["TEXT"] })
+            .map((text) => loadFontsForTextNode(text).catch(() => undefined))
+        );
+        node.setProperties(resolved);
+        return {
+          type: request.type,
+          requestId: request.requestId,
+          data: { nodeId: node.id, properties: summarizeInstanceProperties(node) },
+        };
+      }
+      case "swap_component": {
+        const nodeId = request.nodeIds?.[0];
+        if (!nodeId) throw new Error("nodeId is required for swap_component");
+        const node = await getSceneNodeById(nodeId);
+        if (node.type !== "INSTANCE") {
+          throw new Error(`swap_component needs an INSTANCE (got ${node.type}: ${nodeId})`);
+        }
+        const params = request.params ?? {};
+        const component = await resolveComponent(
+          params.componentId,
+          params.componentKey,
+          params.variant
+        );
+        node.swapComponent(component);
+        return {
+          type: request.type,
+          requestId: request.requestId,
+          data: {
+            nodeId: node.id,
+            mainComponent: component.name,
+            properties: summarizeInstanceProperties(node),
+          },
+        };
+      }
+      case "detach_instance": {
+        const nodeIds = request.nodeIds ?? [];
+        if (nodeIds.length === 0) throw new Error("nodeIds is required for detach_instance");
+        const results = [];
+        for (const nodeId of nodeIds) {
+          const node = await getSceneNodeById(nodeId);
+          if (node.type !== "INSTANCE") {
+            results.push({ nodeId, error: `Not an instance (${node.type})` });
+            continue;
+          }
+          const frame = node.detachInstance();
+          results.push({ nodeId, newNodeId: frame.id, name: frame.name });
+        }
+        return { type: request.type, requestId: request.requestId, data: { results } };
+      }
+      case "set_text_range_style": {
+        const nodeId = request.nodeIds?.[0];
+        if (!nodeId) throw new Error("nodeId is required for set_text_range_style");
+        const target = await getTextTargetById(nodeId, "set_text_range_style");
+        const text = target.text;
+        const params = request.params ?? {};
+        const characters = text.characters;
+        const ranges: Array<[number, number]> = [];
+        if (typeof params.match === "string" && params.match.length > 0) {
+          const haystack = params.matchCase === true ? characters : characters.toLowerCase();
+          const needle = params.matchCase === true ? params.match : params.match.toLowerCase();
+          let from = 0;
+          while (from <= haystack.length) {
+            const index = haystack.indexOf(needle, from);
+            if (index === -1) break;
+            ranges.push([index, index + needle.length]);
+            if (params.allMatches !== true) break;
+            from = index + needle.length;
+          }
+          if (ranges.length === 0) throw new Error(`"${params.match}" not found in ${nodeId}`);
+        } else {
+          const start = typeof params.start === "number" ? params.start : 0;
+          const end = typeof params.end === "number" ? params.end : characters.length;
+          if (start < 0 || end > characters.length || start >= end) {
+            throw new Error(
+              `Invalid range ${start}-${end} for text of length ${characters.length}`
+            );
+          }
+          ranges.push([start, end]);
+        }
+
+        await loadFontsForTextNode(text);
+        for (const [start, end] of ranges) {
+          if (typeof params.fontFamily === "string" || typeof params.fontStyle === "string") {
+            const current = text.getRangeFontName(start, start + 1);
+            const family =
+              typeof params.fontFamily === "string"
+                ? params.fontFamily
+                : typeof current !== "symbol"
+                  ? current.family
+                  : "Inter";
+            const style =
+              typeof params.fontStyle === "string"
+                ? params.fontStyle
+                : typeof current !== "symbol"
+                  ? current.style
+                  : "Regular";
+            text.setRangeFontName(start, end, await ensureFont(family, style));
+          }
+          if (typeof params.fontSize === "number")
+            text.setRangeFontSize(start, end, params.fontSize);
+          if (typeof params.fillHex === "string") {
+            text.setRangeFills(start, end, [
+              {
+                type: "SOLID",
+                color: parseHexColor(params.fillHex),
+                opacity: typeof params.fillOpacity === "number" ? params.fillOpacity : 1,
+              },
+            ]);
+          }
+          if (
+            params.textDecoration === "NONE" ||
+            params.textDecoration === "UNDERLINE" ||
+            params.textDecoration === "STRIKETHROUGH"
+          ) {
+            text.setRangeTextDecoration(start, end, params.textDecoration);
+          }
+          if (
+            params.textCase === "ORIGINAL" ||
+            params.textCase === "UPPER" ||
+            params.textCase === "LOWER" ||
+            params.textCase === "TITLE"
+          ) {
+            text.setRangeTextCase(start, end, params.textCase);
+          }
+          if (typeof params.letterSpacing === "number") {
+            text.setRangeLetterSpacing(start, end, { value: params.letterSpacing, unit: "PIXELS" });
+          }
+          if (typeof params.lineHeight === "number") {
+            text.setRangeLineHeight(start, end, { value: params.lineHeight, unit: "PIXELS" });
+          }
+          if (typeof params.hyperlinkUrl === "string") {
+            text.setRangeHyperlink(
+              start,
+              end,
+              params.hyperlinkUrl ? { type: "URL", value: params.hyperlinkUrl } : null
+            );
+          }
+        }
+        return {
+          type: request.type,
+          requestId: request.requestId,
+          data: {
+            nodeId: target.node.id,
+            styledRanges: ranges.map(([start, end]) => ({
+              start,
+              end,
+              text: characters.slice(start, end),
+            })),
+          },
+        };
+      }
+      case "apply_style": {
+        const nodeIds = request.nodeIds ?? [];
+        if (nodeIds.length === 0) throw new Error("nodeIds is required for apply_style");
+        const params = request.params ?? {};
+        let style: BaseStyle | null = null;
+        if (typeof params.styleId === "string" && params.styleId) {
+          style = await figma.getStyleByIdAsync(params.styleId);
+        } else if (typeof params.styleKey === "string" && params.styleKey) {
+          style = await figma.importStyleByKeyAsync(params.styleKey);
+        }
+        if (!style)
+          throw new Error("Style not found. Pass a styleId from get_styles or a library styleKey.");
+        const target = params.target === "stroke" ? "stroke" : "fill";
+        const results = [];
+        for (const nodeId of nodeIds) {
+          const node = await getSceneNodeById(nodeId);
+          try {
+            if (style.type === "TEXT") {
+              if (node.type !== "TEXT")
+                throw new Error(`text styles need a TEXT layer (got ${node.type})`);
+              await loadFontsForTextNode(node);
+              await figma.loadFontAsync((style as TextStyle).fontName);
+              await node.setTextStyleIdAsync(style.id);
+            } else if (style.type === "EFFECT") {
+              if (!("setEffectStyleIdAsync" in node))
+                throw new Error(`${node.type} has no effects`);
+              await node.setEffectStyleIdAsync(style.id);
+            } else if (style.type === "GRID") {
+              if (!("setGridStyleIdAsync" in node))
+                throw new Error(`${node.type} has no layout grids`);
+              await node.setGridStyleIdAsync(style.id);
+            } else if (style.type === "PAINT") {
+              if (target === "stroke") {
+                if (!("setStrokeStyleIdAsync" in node))
+                  throw new Error(`${node.type} has no strokes`);
+                await node.setStrokeStyleIdAsync(style.id);
+              } else {
+                if (!("setFillStyleIdAsync" in node)) throw new Error(`${node.type} has no fills`);
+                await node.setFillStyleIdAsync(style.id);
+              }
+            }
+            results.push({ nodeId, applied: true });
+          } catch (err) {
+            results.push({
+              nodeId,
+              applied: false,
+              error: err instanceof Error ? err.message : String(err),
+            });
+          }
+        }
+        return {
+          type: request.type,
+          requestId: request.requestId,
+          data: { style: { id: style.id, name: style.name, type: style.type }, results },
+        };
+      }
+      case "find_replace_text": {
+        const params = request.params ?? {};
+        const find = typeof params.find === "string" ? params.find : "";
+        if (!find) throw new Error("find is required for find_replace_text");
+        const replace = typeof params.replace === "string" ? params.replace : "";
+        const matchCase = params.matchCase === true;
+        const dryRun = params.dryRun === true;
+        const limit =
+          typeof params.limit === "number" ? Math.min(Math.max(params.limit, 1), 1000) : 200;
+        let root: BaseNode & ChildrenMixin = figma.currentPage;
+        const withinId = request.nodeIds?.[0];
+        if (withinId) {
+          const within = await figma.getNodeByIdAsync(withinId);
+          if (!within || within.type === "DOCUMENT" || !("findAllWithCriteria" in within)) {
+            throw new Error(`find_replace_text: ${withinId} not found or has no children`);
+          }
+          root = within;
+        }
+        const needle = matchCase ? find : find.toLowerCase();
+        const changed = [];
+        const skipped = [];
+        let count = 0;
+        for (const node of root.findAllWithCriteria({ types: ["TEXT"] })) {
+          if (changed.length >= limit) break;
+          const haystack = matchCase ? node.characters : node.characters.toLowerCase();
+          const positions: number[] = [];
+          let from = 0;
+          while (true) {
+            const index = haystack.indexOf(needle, from);
+            if (index === -1) break;
+            positions.push(index);
+            from = index + needle.length;
+          }
+          if (positions.length === 0) continue;
+          if (dryRun) {
+            changed.push({
+              nodeId: node.id,
+              name: node.name,
+              matches: positions.length,
+              text: node.characters.slice(0, 120),
+            });
+            count += positions.length;
+            continue;
+          }
+          if (node.hasMissingFont) {
+            skipped.push({
+              nodeId: node.id,
+              name: node.name,
+              reason: "uses a font that isn't installed",
+            });
+            continue;
+          }
+          await loadFontsForTextNode(node);
+          // Replace from the end so earlier positions stay valid; inserting before
+          // deleting keeps each match's own formatting on the new text.
+          for (const index of [...positions].reverse()) {
+            if (replace.length > 0) {
+              node.insertCharacters(index, replace, "AFTER");
+              node.deleteCharacters(index + replace.length, index + replace.length + find.length);
+            } else {
+              node.deleteCharacters(index, index + find.length);
+            }
+          }
+          count += positions.length;
+          changed.push({
+            nodeId: node.id,
+            name: node.name,
+            matches: positions.length,
+            text: node.characters.slice(0, 120),
+          });
+        }
+        return {
+          type: request.type,
+          requestId: request.requestId,
+          data: { dryRun, replacements: count, layers: changed, skipped },
+        };
+      }
+      case "commit_undo": {
+        figma.commitUndo();
+        return {
+          type: request.type,
+          requestId: request.requestId,
+          data: { committed: true },
+        };
+      }
+      case "set_image_fill": {
+        const nodeId = request.nodeIds?.[0];
+        if (!nodeId) throw new Error("nodeId is required for set_image_fill");
+        const params = request.params ?? {};
+        if (typeof params.imageBase64 !== "string" || !params.imageBase64) {
+          throw new Error("imageBase64 is required for set_image_fill");
+        }
+        const node = await getSceneNodeById(nodeId);
+        if (!("fills" in node)) throw new Error(`${node.type} can't hold an image fill`);
+        let image: Image;
+        try {
+          image = figma.createImage(decodeBase64ToBytes(params.imageBase64));
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          throw new Error(
+            /too large/i.test(message)
+              ? "set_image_fill: Figma only accepts images up to 4096 x 4096 pixels. Use a smaller image."
+              : `set_image_fill: ${message}`
+          );
+        }
+        const scaleMode =
+          params.scaleMode === "FIT" ||
+          params.scaleMode === "CROP" ||
+          params.scaleMode === "TILE" ||
+          params.scaleMode === "FILL"
+            ? params.scaleMode
+            : undefined;
+        const fills = node.fills === figma.mixed ? [] : [...node.fills];
+        const imageIndex = fills.findIndex((paint) => paint.type === "IMAGE");
+        if (imageIndex >= 0) {
+          // Keep the existing crop, fit and filters; only the picture changes.
+          const previous = fills[imageIndex] as ImagePaint;
+          fills[imageIndex] = {
+            ...previous,
+            imageHash: image.hash,
+            ...(scaleMode ? { scaleMode } : {}),
+          };
+        } else {
+          fills.push({ type: "IMAGE", imageHash: image.hash, scaleMode: scaleMode ?? "FILL" });
+        }
+        node.fills = fills;
+        const size = await image.getSizeAsync();
+        return {
+          type: request.type,
+          requestId: request.requestId,
+          data: {
+            nodeId: node.id,
+            imageHash: image.hash,
+            imageWidth: size.width,
+            imageHeight: size.height,
+            replacedExisting: imageIndex >= 0,
+          },
+        };
+      }
+      case "list_fonts": {
+        const params = request.params ?? {};
+        const needle = typeof params.query === "string" ? params.query.trim().toLowerCase() : "";
+        const limit =
+          typeof params.limit === "number" ? Math.min(Math.max(params.limit, 1), 500) : 50;
+        const fonts = await figma.listAvailableFontsAsync();
+        const families = new Map<string, string[]>();
+        for (const font of fonts) {
+          const family = font.fontName.family;
+          if (needle && !family.toLowerCase().includes(needle)) continue;
+          const styles = families.get(family) ?? [];
+          styles.push(font.fontName.style);
+          families.set(family, styles);
+        }
+        const list = [...families.entries()].sort(([a], [b]) => a.localeCompare(b));
+        return {
+          type: request.type,
+          requestId: request.requestId,
+          data: {
+            totalFamilies: list.length,
+            truncated: list.length > limit,
+            families: list.slice(0, limit).map(([family, styles]) => ({ family, styles })),
+          },
+        };
+      }
+      case "check_design": {
+        const params = request.params ?? {};
+        const rootId = request.nodeIds?.[0];
+        let roots: SceneNode[];
+        if (rootId) {
+          roots = [await getSceneNodeById(rootId)];
+        } else if (figma.currentPage.selection.length > 0) {
+          roots = [...figma.currentPage.selection];
+        } else {
+          throw new Error("check_design needs a nodeId or a selection");
+        }
+        const minFontSize = typeof params.minFontSize === "number" ? params.minFontSize : undefined;
+        const palette = Array.isArray(params.allowedColors)
+          ? new Set(
+              params.allowedColors
+                .filter((c): c is string => typeof c === "string")
+                .map((c) => normalizeHex(c))
+            )
+          : undefined;
+        const limit =
+          typeof params.limit === "number" ? Math.min(Math.max(params.limit, 1), 1000) : 200;
+        const issues: Array<{ nodeId: string; name: string; rule: string; detail: string }> = [];
+        const add = (node: SceneNode, rule: string, detail: string) => {
+          if (issues.length < limit)
+            issues.push({ nodeId: node.id, name: node.name, rule, detail });
+        };
+        const checkPaints = (
+          node: SceneNode,
+          paints: readonly Paint[] | typeof figma.mixed,
+          where: string
+        ) => {
+          if (!palette || paints === figma.mixed) return;
+          for (const paint of paints) {
+            if (paint.type !== "SOLID" || paint.visible === false) continue;
+            const hex = rgbToHex(paint.color);
+            if (!palette.has(hex))
+              add(node, "off_palette", `${where} ${hex} isn't in the allowed colours`);
+          }
+        };
+        let checked = 0;
+        const visit = (node: SceneNode) => {
+          if (node.visible === false) return;
+          checked++;
+          if (node.type === "TEXT") {
+            if (node.hasMissingFont) add(node, "missing_font", "uses a font that isn't installed");
+            if (node.characters.trim() === "") add(node, "empty_text", "text layer is empty");
+            for (const segment of node.getStyledTextSegments(["fontSize", "fills"])) {
+              if (minFontSize !== undefined && segment.fontSize < minFontSize) {
+                add(
+                  node,
+                  "small_text",
+                  `"${segment.characters.slice(0, 40)}" is ${segment.fontSize}px (minimum ${minFontSize}px)`
+                );
+              }
+              checkPaints(node, segment.fills, "text colour");
+            }
+          } else {
+            if ("fills" in node) checkPaints(node, node.fills, "fill");
+          }
+          if ("strokes" in node && node.strokes.length > 0)
+            checkPaints(node, node.strokes, "stroke");
+          if ("layoutMode" in node && node.layoutMode !== "NONE") {
+            if (node.paddingTop !== node.paddingBottom) {
+              add(
+                node,
+                "uneven_padding",
+                `top ${node.paddingTop}px vs bottom ${node.paddingBottom}px`
+              );
+            }
+            if (node.paddingLeft !== node.paddingRight) {
+              add(
+                node,
+                "uneven_padding",
+                `left ${node.paddingLeft}px vs right ${node.paddingRight}px`
+              );
+            }
+          }
+          if ("children" in node) for (const child of node.children) visit(child);
+        };
+        for (const root of roots) visit(root);
+        const byRule: Record<string, number> = {};
+        for (const issue of issues) byRule[issue.rule] = (byRule[issue.rule] ?? 0) + 1;
+        return {
+          type: request.type,
+          requestId: request.requestId,
+          data: {
+            checkedLayers: checked,
+            issueCount: issues.length,
+            truncated: issues.length >= limit,
+            byRule,
+            issues,
           },
         };
       }

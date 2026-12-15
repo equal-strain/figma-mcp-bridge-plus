@@ -996,6 +996,237 @@ export const toolInputSchemas = {
     fileKey: fileKeyField,
   }),
 
+  list_components: z.object({
+    query: z.string().optional().describe("Only components whose name contains this text"),
+    allPages: z
+      .boolean()
+      .optional()
+      .describe("Search every page instead of only the current one (slower on big files)"),
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(500)
+      .optional()
+      .describe("Most components to return (default 100)"),
+    fileKey: fileKeyField,
+  }),
+
+  create_instance: z
+    .object({
+      componentId: createFigmaNodeIdSchema()
+        .optional()
+        .describe("Node ID of a component or component set in this file (from list_components)"),
+      componentKey: z
+        .string()
+        .min(1)
+        .optional()
+        .describe("Key of a published library component or component set, to import it"),
+      variant: z
+        .record(z.string(), z.string())
+        .optional()
+        .describe(
+          'For a component set, the variant to use, e.g. { "Size": "Large", "State": "Hover" }. Defaults to the default variant.'
+        ),
+      parentId: createFigmaNodeIdSchema()
+        .optional()
+        .describe("Optional parent to place the instance in"),
+      x: z.number().optional().describe("Optional x position"),
+      y: z.number().optional().describe("Optional y position"),
+      name: z.string().optional().describe("Optional layer name"),
+      fileKey: fileKeyField,
+    })
+    .refine(
+      (v) => v.componentId !== undefined || v.componentKey !== undefined,
+      "Pass componentId or componentKey"
+    ),
+
+  set_instance_properties: z.object({
+    nodeId: createFigmaNodeIdSchema().describe("The instance to change"),
+    properties: z
+      .record(z.string(), z.union([z.string(), z.boolean()]))
+      .describe(
+        "Component properties by name: variant values and text as strings, toggles as true/false, instance-swap as a component id"
+      ),
+    fileKey: fileKeyField,
+  }),
+
+  swap_component: z
+    .object({
+      nodeId: createFigmaNodeIdSchema().describe("The instance to swap"),
+      componentId: createFigmaNodeIdSchema()
+        .optional()
+        .describe("Component or component set in this file"),
+      componentKey: z
+        .string()
+        .min(1)
+        .optional()
+        .describe("Key of a published library component or set"),
+      variant: z
+        .record(z.string(), z.string())
+        .optional()
+        .describe("Variant to use when swapping to a component set"),
+      fileKey: fileKeyField,
+    })
+    .refine(
+      (v) => v.componentId !== undefined || v.componentKey !== undefined,
+      "Pass componentId or componentKey"
+    ),
+
+  detach_instance: z.object({
+    nodeIds: z
+      .array(createFigmaNodeIdSchema())
+      .min(1)
+      .describe("Instances to detach into plain frames"),
+    fileKey: fileKeyField,
+  }),
+
+  set_text_range_style: z.object({
+    nodeId: createFigmaNodeIdSchema().describe("The text layer to style"),
+    match: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(
+        "Style this piece of text (case-insensitive unless matchCase). Use instead of start/end."
+      ),
+    allMatches: z
+      .boolean()
+      .optional()
+      .describe("With match: style every occurrence, not just the first"),
+    matchCase: z.boolean().optional().describe("With match: match upper and lower case exactly"),
+    start: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe("Start character index (0-based) when not using match"),
+    end: z
+      .number()
+      .int()
+      .min(1)
+      .optional()
+      .describe("End character index (exclusive) when not using match"),
+    fillHex: createHexColorSchema().optional().describe("Text colour for the range"),
+    fillOpacity: z.number().min(0).max(1).optional(),
+    fontFamily: z.string().optional().describe("Font family; keeps the current family if omitted"),
+    fontStyle: z
+      .string()
+      .optional()
+      .describe("Font style such as Bold or Italic; keeps the current style if omitted"),
+    fontSize: z.number().positive().optional(),
+    textDecoration: z.enum(["NONE", "UNDERLINE", "STRIKETHROUGH"]).optional(),
+    textCase: z.enum(["ORIGINAL", "UPPER", "LOWER", "TITLE"]).optional(),
+    letterSpacing: z.number().optional().describe("Letter spacing in pixels"),
+    lineHeight: z.number().positive().optional().describe("Line height in pixels"),
+    hyperlinkUrl: z
+      .string()
+      .optional()
+      .describe("Link the range to this URL; empty string removes a link"),
+    fileKey: fileKeyField,
+  }),
+
+  apply_style: z
+    .object({
+      nodeIds: z.array(createFigmaNodeIdSchema()).min(1).describe("Layers to apply the style to"),
+      styleId: z
+        .string()
+        .min(1)
+        .optional()
+        .describe("Style id from get_styles (text, effect, grid or colour style)"),
+      styleKey: z
+        .string()
+        .min(1)
+        .optional()
+        .describe("Key of a published library style, to import it"),
+      target: z
+        .enum(["fill", "stroke"])
+        .optional()
+        .describe("For colour styles: fill (default) or stroke"),
+      fileKey: fileKeyField,
+    })
+    .refine((v) => v.styleId !== undefined || v.styleKey !== undefined, "Pass styleId or styleKey"),
+
+  find_replace_text: z.object({
+    find: z.string().min(1).describe("Text to find"),
+    replace: z.string().describe("Replacement text (can be empty to delete)"),
+    withinId: createFigmaNodeIdSchema()
+      .optional()
+      .describe("Only inside this frame or section; defaults to the current page"),
+    matchCase: z
+      .boolean()
+      .optional()
+      .describe("Match upper and lower case exactly (default false)"),
+    dryRun: z
+      .boolean()
+      .optional()
+      .describe("Only list what would change, without changing anything"),
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(1000)
+      .optional()
+      .describe("Most text layers to change (default 200)"),
+    fileKey: fileKeyField,
+  }),
+
+  commit_undo: z.object({
+    fileKey: fileKeyField,
+  }),
+
+  set_image_fill: z.object({
+    nodeId: createFigmaNodeIdSchema().describe(
+      "Layer whose image to replace (or add an image fill to)"
+    ),
+    source: z
+      .string()
+      .min(1)
+      .describe(
+        "PNG, JPG, GIF or WebP: a file path (absolute, or relative to FIGMA_BRIDGE_WORKDIR), an http/https URL, or a data URI"
+      ),
+    scaleMode: z
+      .enum(["FILL", "FIT", "CROP", "TILE"])
+      .optional()
+      .describe("Change how the image fits; keeps the current setting if omitted"),
+    fileKey: fileKeyField,
+  }),
+
+  list_fonts: z.object({
+    query: z.string().optional().describe("Only font families containing this text"),
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(500)
+      .optional()
+      .describe("Most families to return (default 50)"),
+    fileKey: fileKeyField,
+  }),
+
+  check_design: z.object({
+    nodeId: createFigmaNodeIdSchema()
+      .optional()
+      .describe("Frame or layer to check; defaults to the current selection"),
+    minFontSize: z
+      .number()
+      .positive()
+      .optional()
+      .describe("Flag text smaller than this many pixels"),
+    allowedColors: z
+      .array(createHexColorSchema())
+      .optional()
+      .describe("Flag solid fills, strokes and text colours not in this list"),
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(1000)
+      .optional()
+      .describe("Most issues to return (default 200)"),
+    fileKey: fileKeyField,
+  }),
+
   get_layout_tree: z.object({
     rootId: createFigmaNodeIdSchema(),
     maxNodes: z.number().int().min(1).max(10000).optional(),
@@ -1460,6 +1691,10 @@ const rpcInputSchemas = {
     maxSide: z.number().positive().optional(),
   }),
   create_image: createImageRpcInput,
+  // The tool handler loads `source` and forwards the image bytes instead.
+  set_image_fill: toolInputSchemas.set_image_fill
+    .omit({ source: true })
+    .extend({ imageBase64: z.string().min(1) }),
   create_svg: createSvgRpcInput,
   import_html_layers: importHtmlLayersRpcInput,
 } as const;
@@ -1477,6 +1712,18 @@ const rpcToArgs: Record<
   get_selection: (_nodeIds, params) => ({ ...params }),
   get_layout_tree: (nodeIds, params) => ({ ...params, rootId: nodeIds?.[0] }),
   find_nodes: (_nodeIds, params) => ({ ...params }),
+  list_components: (_nodeIds, params) => ({ ...params }),
+  create_instance: (_nodeIds, params) => ({ ...params }),
+  set_instance_properties: (nodeIds, params) => ({ ...params, nodeId: nodeIds?.[0] }),
+  swap_component: (nodeIds, params) => ({ ...params, nodeId: nodeIds?.[0] }),
+  detach_instance: (nodeIds, params) => ({ ...params, nodeIds }),
+  set_text_range_style: (nodeIds, params) => ({ ...params, nodeId: nodeIds?.[0] }),
+  apply_style: (nodeIds, params) => ({ ...params, nodeIds }),
+  find_replace_text: (nodeIds, params) => ({ ...params, withinId: nodeIds?.[0] }),
+  commit_undo: (_nodeIds, params) => ({ ...params }),
+  set_image_fill: (nodeIds, params) => ({ ...params, nodeId: nodeIds?.[0] }),
+  list_fonts: (_nodeIds, params) => ({ ...params }),
+  check_design: (nodeIds, params) => ({ ...params, nodeId: nodeIds?.[0] }),
   get_node: (nodeIds, params) => ({ ...params, nodeId: nodeIds?.[0] }),
   get_prototype_connections: (nodeIds, params) => ({ ...params, nodeId: nodeIds?.[0] }),
   trace_prototype_flow: (nodeIds, params) => ({ ...params, nodeId: nodeIds?.[0] }),
