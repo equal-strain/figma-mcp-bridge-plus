@@ -197,6 +197,119 @@ export function registerTools(server: McpServer, node: Node, port: number): void
   );
 
   server.tool(
+    "list_components",
+    "List the components and component sets in the current page (or every page), with their ids, library keys and properties (variant options, text and toggle properties). Use the id with create_instance or swap_component.",
+    toolInputSchemas.list_components.shape,
+    async ({ fileKey, ...params }): Promise<ToolResult> =>
+      renderResponse(() => node.sendWithParams("list_components", undefined, params, fileKey))
+  );
+
+  server.tool(
+    "create_instance",
+    "Place an instance of a component: one in this file by componentId, or a published library component by componentKey. For a component set, pick the variant with `variant`. Optionally set parent, position and name.",
+    toolInputSchemas.create_instance.innerType().shape,
+    async ({ fileKey, ...params }): Promise<ToolResult> =>
+      renderResponse(() => node.sendWithParams("create_instance", undefined, params, fileKey))
+  );
+
+  server.tool(
+    "set_instance_properties",
+    "Change an instance's component properties: variant values, text properties, boolean toggles and instance swaps. Property names can be given without the #id suffix Figma adds.",
+    toolInputSchemas.set_instance_properties.shape,
+    async ({ nodeId, fileKey, ...params }): Promise<ToolResult> =>
+      renderResponse(() =>
+        node.sendWithParams("set_instance_properties", [nodeId], params, fileKey)
+      )
+  );
+
+  server.tool(
+    "swap_component",
+    "Swap an instance to a different component or variant, keeping its overrides where Figma can.",
+    toolInputSchemas.swap_component.innerType().shape,
+    async ({ nodeId, fileKey, ...params }): Promise<ToolResult> =>
+      renderResponse(() => node.sendWithParams("swap_component", [nodeId], params, fileKey))
+  );
+
+  server.tool(
+    "detach_instance",
+    "Detach instances into plain frames that no longer follow their component.",
+    toolInputSchemas.detach_instance.shape,
+    async ({ nodeIds, fileKey }): Promise<ToolResult> =>
+      renderResponse(() => node.sendWithParams("detach_instance", nodeIds, {}, fileKey))
+  );
+
+  server.tool(
+    "set_text_range_style",
+    "Style part of a text layer: colour, font, size, underline, case, spacing or a link for a range of characters. Pick the range with `match` (text to find) or start/end indexes. The rest of the text keeps its styling.",
+    toolInputSchemas.set_text_range_style.shape,
+    async ({ nodeId, fileKey, ...params }): Promise<ToolResult> =>
+      renderResponse(() => node.sendWithParams("set_text_range_style", [nodeId], params, fileKey))
+  );
+
+  server.tool(
+    "apply_style",
+    "Apply a text, effect, grid or colour style to layers, by style id (get_styles) or by a published library style key.",
+    toolInputSchemas.apply_style.innerType().shape,
+    async ({ nodeIds, fileKey, ...params }): Promise<ToolResult> =>
+      renderResponse(() => node.sendWithParams("apply_style", nodeIds, params, fileKey))
+  );
+
+  server.tool(
+    "find_replace_text",
+    "Find and replace text across every text layer on the current page or inside one frame, keeping each layer's formatting. Use dryRun to list matches first.",
+    toolInputSchemas.find_replace_text.shape,
+    async ({ withinId, fileKey, ...params }): Promise<ToolResult> =>
+      renderResponse(() =>
+        node.sendWithParams("find_replace_text", withinId ? [withinId] : undefined, params, fileKey)
+      )
+  );
+
+  server.tool(
+    "commit_undo",
+    "Mark an undo checkpoint. Changes made since the last checkpoint become one step the user can undo with a single Ctrl/Cmd+Z. Call it after finishing each logical piece of work.",
+    toolInputSchemas.commit_undo.shape,
+    async ({ fileKey }): Promise<ToolResult> =>
+      renderResponse(() => node.sendWithParams("commit_undo", undefined, {}, fileKey))
+  );
+
+  server.tool(
+    "set_image_fill",
+    "Replace the image in an existing layer, keeping its size, crop and fit, or add an image fill to a layer that has none. Source can be a local file, a URL or a data URI.",
+    toolInputSchemas.set_image_fill.shape,
+    async ({ nodeId, source, fileKey, ...params }): Promise<ToolResult> => {
+      try {
+        const imageBase64 = await loadImageSourceAsBase64(source, getWorkspaceRoot());
+        return await renderResponse(() =>
+          node.sendWithParams("set_image_fill", [nodeId], { ...params, imageBase64 }, fileKey)
+        );
+      } catch (err) {
+        return {
+          content: [{ type: "text", text: err instanceof Error ? err.message : String(err) }],
+          isError: true,
+        };
+      }
+    }
+  );
+
+  server.tool(
+    "list_fonts",
+    "List the font families and styles available to Figma on this computer, so text tools don't fail on a missing font.",
+    toolInputSchemas.list_fonts.shape,
+    async ({ fileKey, ...params }): Promise<ToolResult> =>
+      renderResponse(() => node.sendWithParams("list_fonts", undefined, params, fileKey))
+  );
+
+  server.tool(
+    "check_design",
+    "Check a frame (or the selection) for common problems: missing fonts, empty text layers, uneven auto-layout padding, and optionally text below a minimum size or colours outside an allowed list. Returns each issue with the layer id.",
+    toolInputSchemas.check_design.shape,
+    async ({ nodeId, fileKey, ...params }): Promise<ToolResult> =>
+      renderResponse(() =>
+        node.sendWithParams("check_design", nodeId ? [nodeId] : undefined, params, fileKey)
+      )
+  );
+
+  server.tool(
     "get_layout_tree",
     "Read absolute node transforms and layout bounds for a capture root. Separate screenshot calls are non-atomic.",
     toolInputSchemas.get_layout_tree.shape,
