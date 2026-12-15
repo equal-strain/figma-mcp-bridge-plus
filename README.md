@@ -24,6 +24,7 @@ This is a fork of [Figma MCP Bridge](https://github.com/gethopp/figma-mcp-bridge
 - **Screenshots come back as images.** `get_screenshot` returns PNG and JPG exports as real images the AI can look at, instead of base64 text. A large frame used to cost millions of characters of context; now it costs about as much as any other image. SVG exports come back as markup. Long frames that would be too big for the AI client are shrunk or sent as JPG automatically, with a note saying so; `save_screenshots` always saves full size.
 - **Choose where files are saved.** Set `FIGMA_BRIDGE_WORKDIR` to the folder `save_screenshots` writes to and the file tools read from. Without it, desktop AI apps often start the server in a system folder (on Windows, `C:\Windows\System32`) and saving fails.
 - **Search instead of reading everything.** `find_nodes` looks up layers by name or text inside Figma and returns only the matches, so the AI can find things in very large files. Page overviews from `get_design_context` also stop at the requested depth instead of reading every layer first, which used to freeze Figma on big pages.
+- **Twelve more tools.** Place and edit component instances (local or from a library), style part of a text layer, apply text and effect styles, find and replace text across a page, swap the image in an existing layer, set undo checkpoints, list installed fonts, and check a frame for common problems.
 - **A quieter plugin window.** It shows the file, the selection, the last action and the connection status, and collapses to a single line so it stays out of your way.
 
 ## Quick Start
@@ -68,6 +69,18 @@ Open a Figma file, run the plugin, and start prompting your AI tool. The server 
 | `get_document`                 | Get the current Figma page document tree                                                                 |
 | `get_selection`                | Get the currently selected nodes in Figma                                                                |
 | `find_nodes`                   | Search the current page by layer name or text and return only the matches                                |
+| `list_components`              | List components and component sets with their ids, library keys and properties                           |
+| `create_instance`              | Place an instance of a local or library component, choosing the variant                                  |
+| `set_instance_properties`      | Change variant, text, toggle and instance-swap properties on an instance                                 |
+| `swap_component`               | Swap an instance to another component or variant                                                         |
+| `detach_instance`              | Detach instances into plain frames                                                                       |
+| `set_text_range_style`         | Style part of a text layer: colour, font, size, underline, case, spacing, link                           |
+| `apply_style`                  | Apply text, effect, grid or colour styles, local or from a library                                       |
+| `find_replace_text`            | Find and replace text across a page or frame, keeping formatting (dry run option)                        |
+| `commit_undo`                  | Mark an undo checkpoint so one Ctrl/Cmd+Z reverts a whole step                                           |
+| `set_image_fill`               | Replace the image in an existing layer, keeping crop and fit                                             |
+| `list_fonts`                   | List the fonts available to Figma on this computer                                                       |
+| `check_design`                 | Flag missing fonts, empty text, uneven padding, small text or off-palette colours                        |
 | `get_node`                     | Get a specific Figma node by ID (colon format, e.g. `4029:12345`)                                        |
 | `get_prototype_connections`    | Read prototype interactions on a node and its descendants                                                |
 | `trace_prototype_flow`         | Trace prototype navigation between screens                                                               |
