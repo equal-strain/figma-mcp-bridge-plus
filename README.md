@@ -6,6 +6,7 @@ Let Claude, Cursor and other AI tools read and edit your Figma files through a l
 - [Quick Start](#quick-start)
 - [Available Tools](#available-tools)
 - [Troubleshooting](#troubleshooting)
+- [Anonymous user count](#anonymous-user-count)
 - [Local development](#local-development)
 - [How it works](#how-it-works)
 - [Credits](#credits)
@@ -51,7 +52,7 @@ On Windows, Claude Desktop needs `"command": "cmd"` and `"args": ["/c", "npx", "
 
 ### 2. Download the Figma plugin
 
-Download [figma-mcp-bridge-plus.zip](https://github.com/equal-strain/figma-mcp-bridge-plus/raw/main/figma-mcp-bridge-plus.zip) and unzip it somewhere you won't delete it. If you'd rather not use npm, the zip also has the server as one file you can run with `node server/figma-mcp-bridge-plus.mjs`.
+Download [figma-mcp-bridge-plus.zip](https://github.com/equal-strain/figma-mcp-bridge-plus/releases/latest/download/figma-mcp-bridge-plus.zip) and unzip it somewhere you won't delete it. If you'd rather not use npm, the zip also has the server as one file you can run with `node server/figma-mcp-bridge-plus.mjs`.
 
 ### 3. Add the Figma plugin
 
@@ -204,6 +205,12 @@ The current version is intentionally limited — no components/instances, no var
 
 **Your AI tool doesn't show the screenshots.** Some tools don't display images returned by MCP tools. Use `save_screenshots` to write them to files instead.
 
+## Anonymous user count
+
+On each day you use the bridge, it tells unslop.email once that someone used it. That's how we know how many people it's for.
+
+It sends the bridge version and whether this is your first time ever, this week and this month. It doesn't send an ID, your name, file names, prompts or anything from your designs, and we don't store your IP address. The date you were last counted is kept on your computer, in `.figma-mcp-bridge-plus/last-counted` in your home folder. The code is in [server/src/stats.ts](server/src/stats.ts).
+
 ## Local development
 
 This repo uses [Bun](https://bun.sh) as its package manager and script runner throughout. Install it first if you don't have it.
@@ -274,6 +281,7 @@ figma-mcp-bridge-plus/
         ├── follower.ts   # Follower: proxies to leader via HTTP
         ├── node.ts       # Dynamic leader/follower role switching
         ├── election.ts   # Leader election & health monitoring
+        ├── stats.ts      # Anonymous user count, once a day
         ├── tools.ts      # MCP tool definitions
         └── types.ts      # Shared types
 ```

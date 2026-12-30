@@ -1,5 +1,6 @@
 import { Leader } from "./leader.js";
 import { Follower } from "./follower.js";
+import { countUse } from "./stats.js";
 import { Role } from "./types.js";
 import type { BridgeResponse, ConnectedFile } from "./types.js";
 
@@ -38,16 +39,17 @@ export class Node {
     return this.sendWithParams(requestType, nodeIds, undefined, fileKey);
   }
 
-  sendWithParams(
+  async sendWithParams(
     requestType: string,
     nodeIds?: string[],
     params?: Record<string, unknown>,
     fileKey?: string
   ): Promise<BridgeResponse> {
-    if (this._role === Role.Leader && this.leader) {
-      return this.leader.getBridge().sendWithParams(requestType, nodeIds, params, fileKey);
-    }
-    return this.follower.sendWithParams(requestType, nodeIds, params, fileKey);
+    const backend =
+      this._role === Role.Leader && this.leader ? this.leader.getBridge() : this.follower;
+    const response = await backend.sendWithParams(requestType, nodeIds, params, fileKey);
+    if (!response.error) countUse();
+    return response;
   }
 
   listConnectedFiles(): ConnectedFile[] | undefined {
