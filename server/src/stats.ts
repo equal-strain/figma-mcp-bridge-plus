@@ -8,11 +8,16 @@ import { VERSION } from "./version.js";
 // nothing else: no ID, no file names, nothing you asked for or designed.
 // To tell people apart without an ID, this computer keeps the date it last
 // reported and works out by itself whether it's new this week or month.
+// Turn it off with FIGMA_BRIDGE_STATS=off or DO_NOT_TRACK=1.
 const URL = "https://unslop.email/api/bridge";
 const FILE = path.join(homedir(), ".figma-mcp-bridge-plus", "last-counted");
 
-// Automated test runs aren't people.
-const isRobot = !!process.env.CI;
+const setting = (name: string): string => (process.env[name] ?? "").trim().toLowerCase();
+const isSet = (name: string): boolean => !["", "0", "false"].includes(setting(name));
+const isOff =
+  ["off", "0", "false", "no"].includes(setting("FIGMA_BRIDGE_STATS")) ||
+  isSet("DO_NOT_TRACK") ||
+  isSet("CI"); // automated test runs aren't people
 
 // Days are UTC. The Monday of a week stands for the week.
 const monday = (day: string): string => {
@@ -55,7 +60,7 @@ async function report(today: string): Promise<void> {
 /** Never waits, never throws and never prints: counting must not get in the way of the work. */
 export function countUse(): void {
   const today = new Date().toISOString().slice(0, 10);
-  if (triedOn === today || isRobot) return;
+  if (triedOn === today || isOff) return;
   triedOn = today;
   report(today).catch(() => {});
 }

@@ -209,7 +209,9 @@ The current version is intentionally limited — no components/instances, no var
 
 On each day you use the bridge, it tells unslop.email once that someone used it. That's how we know how many people it's for.
 
-It sends the bridge version and whether this is your first time ever, this week and this month. It doesn't send an ID, your name, file names, prompts or anything from your designs, and we don't store your IP address. The date you were last counted is kept on your computer, in `.figma-mcp-bridge-plus/last-counted` in your home folder. The code is in [server/src/stats.ts](server/src/stats.ts).
+It sends the bridge version and whether this is your first time ever, this week and this month. It doesn't send an ID, your name, file names, prompts or anything from your designs, and we don't store your IP address. Our server sees which country the request comes from and adds one to that country's total. The date you were last counted is kept on your computer, in `.figma-mcp-bridge-plus/last-counted` in your home folder. The code is in [server/src/stats.ts](server/src/stats.ts).
+
+To turn it off, add `"FIGMA_BRIDGE_STATS": "off"` to the `env` part of the config and restart your AI tool. `DO_NOT_TRACK=1` works too.
 
 ## Local development
 
